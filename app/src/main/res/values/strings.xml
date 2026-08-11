@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">Vox Automation</string>
+    <string name="cooling_channel_name">Cooling control</string>
+    <string name="cooling_notification_title">RedMagic cooling control</string>
+    <string name="cooling_notification_text">Watching battery temperature</string>
+    <string name="redmagic_lights_channel_name">RedMagic lights</string>
+    <string name="redmagic_lights_notification_title">RedMagic light control</string>
+    <string name="redmagic_lights_notification_text">Running back LED effects</string>
+    <string name="redmagic_lights_notification_listener_label">Vox Automation RedMagic lights</string>
+    <string name="dashcam_widget_name">Dashcam mode</string>
+    <string name="dashcam_widget_description">Toggle Android Auto off while connecting to a dashcam</string>
+    <string name="dashcam_widget_ready">AA ready</string>
+    <string name="vpn_private_dns_channel_name">VPN Private DNS</string>
+    <string name="vpn_private_dns_notification_title">VPN Private DNS monitor</string>
+    <string name="vpn_private_dns_notification_text">Toggling Private DNS around VPN connections</string>
+</resources>

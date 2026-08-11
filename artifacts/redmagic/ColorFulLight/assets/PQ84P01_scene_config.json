@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "enable": true,
+  "low": true,
+  "scenes": [
+    {
+      "id": "GAME",
+      "config": "01001002",
+      "enable": true
+    },
+    {
+      "id": "SOUND",
+      "config": "01001008",
+      "enable": false
+    },
+    {
+      "id": "MISS",
+      "config": "01003005",
+      "enable": true
+    },
+    {
+      "id": "ALARM",
+      "config": "0100a002",
+      "enable": false
+    },
+    {
+      "id": "CHARGE",
+      "config": "01002005",
+      "enable": true,
+      "second": true
+    },
+    {
+      "id": "COLOR",
+      "config": "01002001",
+      "enable": false,
+      "second": false
+    }
+  ]
+}

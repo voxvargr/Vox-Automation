@@ -1,0 +1,178 @@
+----- fan_colorful_light_color_select -----
+null
+mix_color4
+null
+----- fan_colorful_light_effect_select -----
+null
+flow
+null
+----- fan_colorful_light_preview -----
+null
+0
+null
+----- dazzling_fan_light_effect_select -----
+flow
+null
+null
+----- dazzling_fan_light_switch -----
+1
+null
+null
+----- led_light_dazzling_enable -----
+1
+null
+null
+----- led_light_dazzling_screen_off_enable -----
+0
+null
+null
+----- lighting_color_game -----
+001:#FF0000;003:#FF8000;004:#FFD700;005:#00FF7E;006:#00FFFF;007:#0054FF;008:#FF00FF;009:#FF007E
+null
+null
+----- lighting_config_game -----
+01_02003007
+null
+null
+----- lighting_scene_config_json_version -----
+3
+null
+null
+----- lighting_scene_config_json -----
+{
+    "version": 3,
+    "enable": true,
+    "low": false,
+    "scenes": [
+        {
+            "id": "GAME",
+            "config": "01_02003007",
+            "enable": true,
+            "second": false
+        },
+        {
+            "id": "ALARM",
+            "config": "01_02004007",
+            "enable": true,
+            "second": false
+        },
+        {
+            "id": "COLOR",
+            "config": "01_02003005",
+            "enable": true,
+            "second": false
+        },
+        {
+            "id": "MISS",
+            "config": "01_02004006",
+            "enable": true,
+            "second": false
+        },
+        {
+            "id": "SOUND",
+            "config": "01_02003005",
+            "enable": true,
+            "second": false
+        },
+        {
+            "id": "CALLS",
+            "config": "01_0200a004",
+            "enable": true,
+            "second": false
+        },
+        {
+            "id": "TALKING",
+            "config": "01_02004007",
+            "enable": true,
+            "second": false
+        },
+        {
+            "id": "CHARGE",
+            "config": "01_02002005",
+            "enable": true,
+            "second": true
+        }
+    ]
+}
+null
+null
+----- lighting_shoulder_config_json -----
+{
+  "version": 1,
+  "left_down": {
+    "enable": false,
+    "id": "106"
+  },
+  "left_up": {
+    "enable": true,
+    "id": "107"
+  },
+  "right_down": {
+    "enable": false,
+    "id": "108"
+  },
+  "right_up": {
+    "enable": true,
+    "id": "109"
+  },
+  "shoulder_effects": {
+    "close": "02000000",
+    "steady": "02101000",
+    "pulse": "02102000",
+    "rhythm": "02103000",
+    "flashing": "02104000"
+  },
+  "selection": "02101000"
+}
+
+null
+null
+----- lighting_game_ui_json -----
+{
+  "locations": [
+    {
+      "id": "01"
+    },
+    {
+      "id": "02"
+    },
+    {
+      "id": "01_02"
+    }
+  ],
+  "color_palettes": [
+    {
+      "id": "palette_1",
+      "colors": [
+        "001",
+        "009",
+        "003",
+        "004",
+        "005",
+        "006",
+        "007",
+        "008"
+      ]
+    }
+  ],
+  "type_color_combinations": [
+    {
+      "type_id": "002",
+      "color_palette_id": "palette_1"
+    },
+    {
+      "type_id": "003",
+      "color_palette_id": "palette_1"
+    },
+    {
+      "type_id": "004",
+      "color_palette_id": "palette_1"
+    },
+    {
+      "type_id": "00a",
+      "color_palette_id": "palette_1"
+    }
+  ]
+}
+null
+null

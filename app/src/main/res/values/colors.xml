@@ -1,0 +1,8 @@
+<resources>
+    <color name="app_bg">#111418</color>
+    <color name="panel_bg">#1E242B</color>
+    <color name="accent">#27D0A2</color>
+    <color name="accent_dark">#11886A</color>
+    <color name="text_primary">#F4F7F8</color>
+    <color name="text_secondary">#BAC4CC</color>
+</resources>

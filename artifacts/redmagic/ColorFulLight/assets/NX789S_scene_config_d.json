@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "enable": true,
+  "low": true,
+  "scenes": [
+    {
+      "id": "GAME",
+      "config": "01002009",
+      "enable": true
+    },
+    {
+      "id": "SOUND",
+      "config": "01004008",
+      "enable": true
+    },
+    {
+      "id": "MISS",
+      "config": "01003005",
+      "enable": true
+    },
+    {
+      "id": "CALLS",
+      "config": "01004007",
+      "enable": true
+    },
+    {
+      "id": "TALKING",
+      "config": "01004005",
+      "enable": true
+    },
+    {
+      "id": "ALARM",
+      "config": "01004009",
+      "enable": false
+    },
+    {
+      "id": "CHARGE",
+      "config": "01002005",
+      "enable": true,
+      "second": true
+    },
+    {
+      "id": "COLOR",
+      "config": "01_02002008",
+      "enable": false,
+      "second": false
+    }
+  ]
+}

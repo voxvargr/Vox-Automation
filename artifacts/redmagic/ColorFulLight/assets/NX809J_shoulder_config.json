@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "left_down": {
+    "enable": false,
+    "id": "106"
+  },
+  "left_up": {
+    "enable": true,
+    "id": "107"
+  },
+  "right_down": {
+    "enable": false,
+    "id": "108"
+  },
+  "right_up": {
+    "enable": true,
+    "id": "109"
+  },
+  "shoulder_effects": {
+    "close": "02000000",
+    "steady": "02101000",
+    "pulse": "02102000",
+    "rhythm": "02103000",
+    "flashing": "02104000"
+  },
+  "selection": "02101000"
+}

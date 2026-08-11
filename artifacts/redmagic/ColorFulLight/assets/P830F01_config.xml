@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<lightingConfig version="1.0">
+
+    <!-- 灯效位置 -->
+    <positions>
+        <position name="position_area_eye" code="04" id="EYE" />
+    </positions>
+
+    <!-- 全局灯效 -->
+    <types>
+        <type name="type_mode_music_lamp_title" code="001" id="AUDIO_REACTIVE" />
+        <type name="type_mode_lamp_mode1" code="002" fan="steady" id="CONSTANT" />
+        <type name="type_mode_lamp_mode2" code="003" fan="breathe" id="BREATH" />
+        <type name="type_mode_flashing" code="004" fan="flashing" id="FLASH" />
+        <type name="type_mode_scintillation" code="005" id="ALTERNATE" />
+        <type name="type_mode_flow" code="006" fan="flow" id="FLOW" />
+        <type name="type_mode_Ripple" code="007" id="RIPPLE" />
+        <type name="type_mode_Echo" code="008" id="ECHO" />
+        <type name="type_mode_Hopping" code="009" id="JUMP" />
+        <type name="type_mode_strobe" code="00a" fan="burst_flash" id="STROBE" />
+        <type name="type_mode_cycle_flashing" code="00b" id="CYCLE_FLASH" />
+        <type name="type_mode_lamp_mode1" code="101" id="STEADY" />
+        <type name="type_mode_pulse" code="102" id="PULSE" />
+        <type name="type_mode_rhythm" code="103" id="RHYTHM" />
+        <type name="type_mode_flashing" code="104" id="FLASHING" />
+    </types>
+
+    <!-- 全局颜色-->
+    <colors>
+        <color code="001" fan="red" id="RED" value="#FF0000" />
+        <color code="002" fan="pink" id="PINK" value="#FF59C8" />
+        <color code="003" fan="orange" id="ORANGE" value="#FF8000" />
+        <color code="004" fan="yellow" id="YELLOW" value="#FFD700" />
+        <color code="005" fan="green" id="GREEN" value="#00FF7E" />
+        <color code="006" fan="cyan" id="CYAN" value="#00FFFF" />
+        <color code="007" fan="blue" id="BLUE" value="#0054FF" />
+        <color code="008" fan="purple" id="PURPLE" value="#FF00FF" />
+        <color code="009" fan="rose" id="ROSE" value="#FF007E" />
+    </colors>
+
+    <!-- 场景 -->
+    <scenes>
+        <scene name="scene_ambient_lamp" enableType="1" id="GAME"
+            summary="scene_ambient_lamp_summary" />
+        <scene name="scene_video_title" enableType="1" id="SOUND"
+            summary="scene_video_title_summary" />
+        <scene name="scene_lamp_charge" enableType="0" id="CHARGE"
+            summary="scene_lamp_charge_summary" />
+        <scene name="scene_lamp_notify" enableType="1" id="MISS"
+            summary="scene_lamp_notify_summary" />
+        <scene name="scene_flash_lamp" enableType="1" id="COLOR"
+            summary="scene_flash_lamp_summary" />
+        <scene name="scene_lamp_phone" enableType="1" id="CALLS"
+            summary="scene_lamp_phone_summary" />
+        <scene name="scene_lamp_comm" enableType="1" id="TALKING"
+            summary="scene_lamp_comm_summary" />
+        <scene name="scene_clock_lamp" enableType="1" id="ALARM"
+            summary="scene_clock_lamp_summary" />
+    </scenes>
+
+</lightingConfig>

@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<uiconfig version="1.0">
+
+    <config id="c1">
+        <positions>
+            <position id="LOGO" />
+        </positions>
+        <types id="CONSTANT,BREATH,FLASH,STROBE">
+            <color id="RED" />
+            <color id="ROSE" />
+            <color id="ORANGE" />
+            <color id="YELLOW" />
+            <color id="GREEN" />
+            <color id="CYAN" />
+            <color id="BLUE" />
+            <color id="PURPLE" />
+        </types>
+    </config>
+
+    <config id="c2">
+        <positions>
+            <position id="LOGO" />
+        </positions>
+        <types id="BREATH,FLASH,STROBE">
+            <color id="RED" />
+            <color id="ROSE" />
+            <color id="ORANGE" />
+            <color id="YELLOW" />
+            <color id="GREEN" />
+            <color id="CYAN" />
+            <color id="BLUE" />
+            <color id="PURPLE" />
+        </types>
+    </config>
+
+    <config id="c3">
+        <positions>
+            <position id="LOGO" />
+        </positions>
+        <types id="CONSTANT,BREATH,FLASH">
+            <color id="RED" />
+            <color id="ROSE" />
+            <color id="ORANGE" />
+            <color id="YELLOW" />
+            <color id="GREEN" />
+            <color id="CYAN" />
+            <color id="BLUE" />
+            <color id="PURPLE" />
+        </types>
+    </config>
+
+    <config id="c4">
+        <positions>
+            <position id="LOGO" />
+        </positions>
+        <types id="CONSTANT,BREATH">
+            <color id="RED" />
+            <color id="ROSE" />
+            <color id="ORANGE" />
+            <color id="YELLOW" />
+            <color id="GREEN" />
+            <color id="CYAN" />
+            <color id="BLUE" />
+            <color id="PURPLE" />
+        </types>
+    </config>
+
+    <config id="c5">
+        <positions>
+            <position id="LOGO" />
+        </positions>
+        <types id="CONSTANT,BREATH,FLASH,STROBE,FLOW">
+            <color id="RED" />
+            <color id="ROSE" />
+            <color id="ORANGE" />
+            <color id="YELLOW" />
+            <color id="GREEN" />
+            <color id="CYAN" />
+            <color id="BLUE" />
+            <color id="PURPLE" />
+            <color id="MIX1" />
+            <color id="MIX2" />
+            <color id="MIX3" />
+            <color id="MIX4" />
+            <color id="MIX5" />
+            <color id="MIX6" />
+            <color id="MIX7" />
+            <color id="MIX8" />
+        </types>
+    </config>
+
+    <scenes>
+        <scene config="c5" id="FAN" />
+        <scene config="c1" id="GAME" />
+        <scene config="c1" id="SOUND" />
+        <scene config="c2" id="MISS" />
+        <scene config="c2" id="CALLS" />
+        <scene config="c3" id="TALKING" />
+        <scene config="c4" id="CHARGE" />
+        <scene config="c2" id="ALARM" />
+        <scene config="c1" id="COLOR" />
+    </scenes>
+</uiconfig>

@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <boolean name="switch_main_lamp_enable" value="true" />
+    <boolean name="dazzling_fan_light_switch_key" value="true" />
+    <boolean name="switch_low_power_enable" value="false" />
+    <boolean name="lamp_switch" value="true" />
+    <string name="dazzling_fan_light_effect_select_preference_key">flow</string>
+    <boolean name="second_switch" value="true" />
+</map>
