@@ -419,7 +419,10 @@ public final class MainActivity extends Activity {
         stopService(new Intent(this, CoolingService.class));
         stopService(new Intent(this, RedMagicLightsService.class));
         runSilent(() -> {
-            RootShell.ShellResult result = new RootShell().run(RedMagicCoolingStatus.forceStopCommand(this), 5000);
+            RootShell.ShellResult result = RedMagicCoolingStatus.runCommand(
+                    RedMagicCoolingStatus.forceStopCommand(this),
+                    5000
+            );
             if (result.success) {
                 AutomationPrefs.log(this, "RedMagic device controls disabled; pump and fan off.");
             } else {

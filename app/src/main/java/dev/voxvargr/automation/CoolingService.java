@@ -33,6 +33,8 @@ public final class CoolingService extends Service {
     private static final long POLL_NORMAL_MS = 5000L;
     private static final long POLL_COOL_MS = 15000L;
     private static final long POLL_CHARGING_MS = 60000L;
+    private static final long ICON_SYNC_FIRST_DELAY_MS = 30_000L;
+    private static final long ICON_SYNC_INTERVAL_MS = 60_000L;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
@@ -44,6 +46,18 @@ public final class CoolingService extends Service {
         }
     };
     private final Runnable clearBoostRunnable = this::finishBoost;
+    private final Runnable iconSyncGuardRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (RedMagicCoolingStatus.hiddenIconsEnabled(CoolingService.this)) {
+                executor.execute(() -> RedMagicCoolingStatus.refreshHiddenIconSettings(
+                        CoolingService.this,
+                        "periodic cooling icon guard"
+                ));
+            }
+            handler.postDelayed(this, ICON_SYNC_INTERVAL_MS);
+        }
+    };
     private final BroadcastReceiver batteryReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
@@ -64,6 +78,7 @@ public final class CoolingService extends Service {
         restoreBoostDeadline();
         registerBatteryReceiver();
         RedMagicCoolingStatus.applyIconPreferenceToCurrentHardware(this, "cooling service start");
+        scheduleIconSyncGuard();
         handler.post(pollRunnable);
         AutomationPrefs.log(this, "Cooling service started.");
     }
@@ -83,7 +98,7 @@ public final class CoolingService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
-        RedMagicCoolingStatus.applyIconPreferenceToCurrentHardware(this, "cooling service command");
+        RedMagicCoolingStatus.refreshIconPreferenceToCurrentHardware(this, "cooling service command");
         registerBatteryReceiver();
         if (ACTION_MANUAL_BOOST.equals(action)) {
             startBoost();
@@ -103,6 +118,7 @@ public final class CoolingService extends Service {
         }
         handler.removeCallbacks(pollRunnable);
         handler.removeCallbacks(clearBoostRunnable);
+        handler.removeCallbacks(iconSyncGuardRunnable);
         executor.shutdownNow();
         AutomationPrefs.log(this, "Cooling service destroyed.");
         super.onDestroy();
@@ -137,6 +153,13 @@ public final class CoolingService extends Service {
         if (sticky != null) {
             handleBattery(sticky, false);
         }
+    }
+
+    private void scheduleIconSyncGuard() {
+        // RedMagic can restore or visually cache its vendor indicators after Vox has hidden them.
+        // Force one refresh after startup, then keep repairing the display state while cooling runs.
+        handler.removeCallbacks(iconSyncGuardRunnable);
+        handler.postDelayed(iconSyncGuardRunnable, ICON_SYNC_FIRST_DELAY_MS);
     }
 
     private void handleBattery(Intent intent, boolean force) {
@@ -261,7 +284,7 @@ public final class CoolingService extends Service {
             return;
         }
         String command = RedMagicCoolingStatus.applyLevelCommand(this, level);
-        RootShell.ShellResult result = new RootShell().run(command, 5000);
+        RootShell.ShellResult result = RedMagicCoolingStatus.runCommand(command, 5000);
         if (result.success) {
             AutomationPrefs.get(this).edit().putInt(AutomationPrefs.COOLING_LEVEL, level).apply();
             int pumpSpeed = RedMagicCoolingStatus.pumpSpeedForAppliedLevel(this, level);
@@ -275,7 +298,10 @@ public final class CoolingService extends Service {
 
     private void turnOffCooling() {
         clearBoostDeadline();
-        RootShell.ShellResult result = new RootShell().run(RedMagicCoolingStatus.stopCommand(this), 5000);
+        RootShell.ShellResult result = RedMagicCoolingStatus.runCommand(
+                RedMagicCoolingStatus.stopCommand(this),
+                5000
+        );
         if (result.success) {
             AutomationPrefs.get(this).edit().putInt(AutomationPrefs.COOLING_LEVEL, 0).apply();
             AutomationPrefs.log(this, "Cooling stopped; pump and fan off.");

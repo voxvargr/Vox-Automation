@@ -10,6 +10,11 @@
     <string name="dashcam_widget_name">Dashcam mode</string>
     <string name="dashcam_widget_description">Toggle Android Auto off while connecting to a dashcam</string>
     <string name="dashcam_widget_ready">AA ready</string>
+    <string name="dashcam_reminder_channel_name">Dashcam reminders</string>
+    <string name="dashcam_reminder_channel_description">Reminders when Dashcam mode remains enabled</string>
+    <string name="dashcam_reminder_title">Dashcam mode is still on</string>
+    <string name="dashcam_reminder_text">Hey, don\'t forget this is on. Turn it off when finished.</string>
+    <string name="dashcam_reminder_turn_off">Turn off</string>
     <string name="vpn_private_dns_channel_name">VPN Private DNS</string>
     <string name="vpn_private_dns_notification_title">VPN Private DNS monitor</string>
     <string name="vpn_private_dns_notification_text">Toggling Private DNS around VPN connections</string>

@@ -113,6 +113,8 @@
                 <action android:name="dev.voxvargr.automation.ACTION_NIGHT_END" />
                 <action android:name="dev.voxvargr.automation.ACTION_BOOT_REPAIR" />
                 <action android:name="dev.voxvargr.automation.ACTION_HEALTH_CHECK" />
+                <action android:name="dev.voxvargr.automation.ACTION_DASHCAM_REMINDER" />
+                <action android:name="dev.voxvargr.automation.ACTION_DASHCAM_TURN_OFF" />
             </intent-filter>
         </receiver>
         <receiver

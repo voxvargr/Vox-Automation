@@ -38,6 +38,8 @@ final class AutomationPrefs {
             "dashcam_android_auto_notification_listeners";
     static final String DASHCAM_ANDROID_AUTO_RUNTIME_PERMISSIONS =
             "dashcam_android_auto_runtime_permissions";
+    static final String DASHCAM_ENABLED_AT_MS = "dashcam_enabled_at_ms";
+    static final String DASHCAM_REMINDER_SHOWN = "dashcam_reminder_shown";
     static final String TRUCK_PREV_MEDIA = "truck_prev_media";
     static final String TRUCK_PREV_NOTIFICATION = "truck_prev_notification";
     static final String TRUCK_PREV_TIMEOUT_MS = "truck_prev_timeout_ms";

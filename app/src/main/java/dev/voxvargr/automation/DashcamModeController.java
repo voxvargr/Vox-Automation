@@ -102,6 +102,7 @@ final class DashcamModeController {
             );
         }
         editor.apply();
+        DashcamReminder.onEnabled(context, !enforcing);
         AutomationPrefs.log(context, "Dashcam mode enabled from " + reason
                 + "; Android Auto blocked and normal Wi-Fi left on.");
         return new Result(true, true, "Dashcam mode on - Android Auto blocked");
@@ -141,6 +142,7 @@ final class DashcamModeController {
                 .putBoolean(AutomationPrefs.DASHCAM_MODE, false)
                 .remove(AutomationPrefs.DASHCAM_ANDROID_AUTO_WAS_ENABLED)
                 .apply();
+        DashcamReminder.onDisabled(context);
         if (accessResult != null && !accessResult.success) {
             AutomationPrefs.log(context, "Dashcam mode disabled from " + reason
                     + "; Android Auto enabled, but access restore failed: " + accessResult.message);

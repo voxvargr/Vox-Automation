@@ -82,6 +82,10 @@ final class AutomationEngine {
         } else if (ACTION_HEALTH_CHECK.equals(action)) {
             ensureRuntime(context, "health check");
             DashcamModeController.enforceIfEnabled(context, "health check");
+        } else if (DashcamReminder.ACTION_REMINDER.equals(action)) {
+            DashcamReminder.showIfNeeded(context);
+        } else if (DashcamReminder.ACTION_TURN_OFF.equals(action)) {
+            DashcamModeController.setEnabled(context, false, "reminder notification");
         }
     }
 
@@ -97,6 +101,7 @@ final class AutomationEngine {
         scheduleNightAlarms(context);
         registerPlaces(context, false);
         scheduleHealthChecks(context);
+        DashcamReminder.reconcile(context);
         startCoolingIfEnabled(context);
         startRedMagicLightsIfEnabled(context);
         startVpnPrivateDnsIfEnabled(context);
