@@ -126,6 +126,23 @@ final class RedMagicCoolingStatus {
         }
     }
 
+    static RootShell.ShellResult repairIdlePump(Context context) {
+        synchronized (COMMAND_LOCK) {
+            // Recheck inside the hardware lock: a UI disable/cleanup may have been
+            // queued after the service's initial eligibility check.
+            if (!enabled(context)
+                    || !AutomationPrefs.enabled(context, AutomationPrefs.ENABLED_COOLING, true)
+                    || !AutomationPrefs.enabled(context, AutomationPrefs.ENABLED_REDMAGIC_IDLE_PUMP, true)) {
+                return new RootShell.ShellResult(true, 0, IdlePumpRepair.SKIPPED);
+            }
+            int minimumSpeed = pumpSpeedForAppliedLevel(context, 0);
+            if (minimumSpeed <= 0) {
+                return new RootShell.ShellResult(true, 0, IdlePumpRepair.SKIPPED);
+            }
+            return new RootShell().run(IdlePumpRepair.command(minimumSpeed), 3000L);
+        }
+    }
+
     private static void handleIconSyncResult(
             Context context,
             String reason,
