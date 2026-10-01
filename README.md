@@ -4,7 +4,7 @@ Purpose-built Android replacement for the user's remaining MacroDroid automation
 
 ## Verified Source Recovery (2026-10-01)
 
-This source reproduces the contents of the working `0.2.0` / version-code `2` APK
+Recovery commit `463a89e` reproduces the contents of the working `0.2.0` / version-code `2` APK
 exported on October 1. The reference APK SHA-256 is
 `2c193a621d2b51e453abcf020e83033017ea080b9dd25bbbbcbe78c1230a5ca2`.
 A clean rebuild produced identical contents for all 28 APK entries, including all
@@ -17,8 +17,16 @@ The source for sharing/importing settings, Work Phone controls, and battery-remi
 suppression was already present locally but had not been committed. These files
 must travel together; the older `0.1.0` main branch lacks these features. The
 September 30 `fix/redmagic-idle-pump-recovery` branch also starts from that older
-base. Its pump repair is separate work and is not included in this verified
-backup baseline.
+base. Version `0.2.1` / version-code `3` integrates its pump repair into the
+recovered source while retaining sharing/import, Work Phone controls,
+battery-reminder suppression, and cooling-icon recovery.
+
+The pump repair checks actual hardware state even when the saved cooling level
+has not changed. While unplugged and idle, with cooling and the idle pump enabled,
+it restores a stopped or slow pump to the existing minimum speed of 30. It
+preserves higher speeds and hands charging control to the phone. Screen, unlock,
+idle, and power transitions also trigger checks. See [idle pump recovery](docs/idle-pump-repair.md)
+for the behavior, regression checks, and limits during hardware suspend.
 
 Validation command: `gradlew.bat clean :app:assembleDebug :app:testDebugUnitTest :app:lintDebug`.
 Private settings exports and local recovery archives are not part of the source.
@@ -93,14 +101,16 @@ installability while still providing one export action.
 
 Charging is ignored by this app because the phone's own charging-cooling setting owns that state.
 
-While unplugged, the app polls lightweight sysfs temperature files and only runs `su` when the cooling level changes:
+While unplugged, the app polls lightweight sysfs temperature files. Normal cooling
+writes happen when the requested level changes; idle-pump checks also read actual
+hardware state on the existing polling schedule and after relevant transitions.
 
-- below 32 C: off
-- 32-34 C: fan level 1
-- 34-36 C: fan level 2
-- 36-38 C: fan level 3 plus pump/liquid cooling
-- 38-40 C: fan level 4 plus pump/liquid cooling
-- 40 C and above: fan level 5 plus pump/liquid cooling
+- below 32 C: fan off; pump speed 30 if the idle-pump option is enabled, otherwise off
+- 32-34 C: fan level 1, pump speed 30
+- 34-36 C: fan level 2, pump speed 60
+- 36-38 C: fan level 3, pump speed 70
+- 38-40 C: fan level 4, pump speed 80
+- 40 C and above: fan level 5, pump speed 90
 
 The curve includes hysteresis so the fan does not bounce between levels at threshold edges.
 

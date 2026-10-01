@@ -14,6 +14,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.os.SystemClock;
 
 import java.io.File;
@@ -40,6 +41,9 @@ public final class CoolingService extends Service {
     private static final long ICON_SYNC_INTERVAL_MS = 60_000L;
     private static final long ICON_VIEW_REFRESH_INTERVAL_MS = 5L * 60L * 1000L;
 
+    private static final long PUMP_RECHECK_DELAY_MS = 1000L;
+    private static final long PUMP_CHECK_MIN_INTERVAL_MS = 5000L;
+
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final Runnable pollRunnable = new Runnable() {
@@ -49,6 +53,7 @@ public final class CoolingService extends Service {
             handler.postDelayed(this, nextPollMs());
         }
     };
+    private final Runnable pumpRecheckRunnable = this::pollThermalFiles;
     private final Runnable clearBoostRunnable = this::finishBoost;
     private final ContentObserver iconSettingsObserver = new ContentObserver(handler) {
         @Override
@@ -73,7 +78,22 @@ public final class CoolingService extends Service {
     private final BroadcastReceiver batteryReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
+            if (intent == null) {
+                return;
+            }
+            String action = intent.getAction();
+            if (Intent.ACTION_SCREEN_ON.equals(action)
+                    || Intent.ACTION_SCREEN_OFF.equals(action)
+                    || Intent.ACTION_USER_PRESENT.equals(action)
+                    || PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED.equals(action)) {
+                schedulePumpRecheck();
+                return;
+            }
             handleBattery(intent, false);
+            if (Intent.ACTION_POWER_CONNECTED.equals(action)
+                    || Intent.ACTION_POWER_DISCONNECTED.equals(action)) {
+                schedulePumpRecheck();
+            }
         }
     };
     private boolean receiverRegistered;
@@ -83,8 +103,11 @@ public final class CoolingService extends Service {
     private final AtomicBoolean iconRepairRequested = new AtomicBoolean();
     private final AtomicBoolean iconViewRefreshRequested = new AtomicBoolean();
     private long nextIconViewRefreshElapsedMs;
-    private float lastTempC = Float.NaN;
-    private boolean lastCharging;
+    private volatile float lastTempC = Float.NaN;
+    private volatile boolean lastCharging;
+    private volatile boolean coolingStopped;
+    private boolean pumpCheckFailureLogged;
+    private long nextPumpCheckElapsedMs;
     private boolean loggedChargingSkip;
     private long boostUntilMs;
 
@@ -113,7 +136,7 @@ public final class CoolingService extends Service {
     }
 
     @Override
-    public int onStartCommand(Intent intent, int flags, int startId) {
+    public synchronized int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent == null ? ACTION_START : intent.getAction();
         if (ACTION_STOP.equals(action)) {
             turnOffCooling();
@@ -121,12 +144,15 @@ public final class CoolingService extends Service {
             return START_NOT_STICKY;
         }
         if (!RedMagicCoolingStatus.enabled(this)) {
+            coolingStopped = true;
             clearBoostDeadline();
             AutomationPrefs.get(this).edit().putInt(AutomationPrefs.COOLING_LEVEL, 0).apply();
             AutomationPrefs.log(this, "RedMagic device controls disabled; cooling service inactive.");
             stopSelf();
             return START_NOT_STICKY;
         }
+        coolingStopped = false;
+        nextPumpCheckElapsedMs = 0L;
         registerIconSettingsObserver();
         RedMagicCoolingStatus.refreshIconPreferenceToCurrentHardware(
                 this,
@@ -145,8 +171,9 @@ public final class CoolingService extends Service {
     }
 
     @Override
-    public void onDestroy() {
+    public synchronized void onDestroy() {
         destroyed = true;
+        coolingStopped = true;
         if (receiverRegistered) {
             unregisterReceiver(batteryReceiver);
             receiverRegistered = false;
@@ -162,6 +189,7 @@ public final class CoolingService extends Service {
         handler.removeCallbacks(pollRunnable);
         handler.removeCallbacks(clearBoostRunnable);
         handler.removeCallbacks(iconSyncGuardRunnable);
+        handler.removeCallbacks(pumpRecheckRunnable);
         executor.shutdownNow();
         AutomationPrefs.log(this, "Cooling service destroyed.");
         super.onDestroy();
@@ -186,6 +214,10 @@ public final class CoolingService extends Service {
         filter.addAction(Intent.ACTION_BATTERY_CHANGED);
         filter.addAction(Intent.ACTION_POWER_CONNECTED);
         filter.addAction(Intent.ACTION_POWER_DISCONNECTED);
+        filter.addAction(Intent.ACTION_SCREEN_ON);
+        filter.addAction(Intent.ACTION_SCREEN_OFF);
+        filter.addAction(Intent.ACTION_USER_PRESENT);
+        filter.addAction(PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED);
         Intent sticky;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             sticky = registerReceiver(batteryReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
@@ -274,7 +306,18 @@ public final class CoolingService extends Service {
         });
     }
 
-    private void handleBattery(Intent intent, boolean force) {
+    private synchronized void schedulePumpRecheck() {
+        if (coolingStopped) {
+            return;
+        }
+        nextPumpCheckElapsedMs = 0L;
+        handler.removeCallbacks(pumpRecheckRunnable);
+        // Let vendor screen/power handlers settle before checking the real pump state.
+        // This does not wake a suspended CPU; the check runs when execution resumes.
+        handler.postDelayed(pumpRecheckRunnable, PUMP_RECHECK_DELAY_MS);
+    }
+
+    private synchronized void handleBattery(Intent intent, boolean force) {
         if (intent == null) {
             return;
         }
@@ -293,8 +336,8 @@ public final class CoolingService extends Service {
         applyFromState(force);
     }
 
-    private void applyFromState(boolean force) {
-        if (!RedMagicCoolingStatus.enabled(this)) {
+    private synchronized void applyFromState(boolean force) {
+        if (coolingStopped || !RedMagicCoolingStatus.enabled(this)) {
             return;
         }
         if (Float.isNaN(lastTempC)) {
@@ -322,14 +365,64 @@ public final class CoolingService extends Service {
     }
 
     private void pollThermalFiles() {
+        if (coolingStopped) {
+            return;
+        }
         executor.execute(() -> {
-            Float temp = readBatteryTempC();
-            if (temp == null) {
-                return;
+            synchronized (CoolingService.this) {
+                if (coolingStopped) {
+                    return;
+                }
+                Float temp = readBatteryTempC();
+                if (temp != null) {
+                    lastTempC = temp;
+                }
+                applyFromState(false);
+                // A cached level is not evidence that the hardware is still running.
+                // Keep this check on the worker, even when applyLevel skips a write.
+                repairIdlePumpIfNeeded();
             }
-            lastTempC = temp;
-            applyFromState(false);
         });
+    }
+
+    private void repairIdlePumpIfNeeded() {
+        // Called only on the cooling worker while holding the service monitor.
+        // The same monitor serializes stop/boost/battery changes with this repair.
+        int level = AutomationPrefs.get(this).getInt(AutomationPrefs.COOLING_LEVEL, -1);
+        if (coolingStopped || Float.isNaN(lastTempC)
+                || !IdlePumpRepair.shouldCheck(
+                        RedMagicCoolingStatus.enabled(this),
+                        AutomationPrefs.enabled(this, AutomationPrefs.ENABLED_COOLING, true),
+                        AutomationPrefs.enabled(this, AutomationPrefs.ENABLED_REDMAGIC_IDLE_PUMP, true),
+                        lastCharging,
+                        System.currentTimeMillis() < boostUntilMs,
+                        levelFor(lastTempC, level))) {
+            return;
+        }
+        long now = SystemClock.elapsedRealtime();
+        if (now < nextPumpCheckElapsedMs) {
+            return;
+        }
+        nextPumpCheckElapsedMs = now + PUMP_CHECK_MIN_INTERVAL_MS;
+        int minimumSpeed = RedMagicCoolingStatus.pumpSpeedForAppliedLevel(this, 0);
+        if (minimumSpeed <= 0) {
+            return; // The preference may have been disabled since the eligibility check.
+        }
+        RootShell.ShellResult result = RedMagicCoolingStatus.repairIdlePump(this);
+        if (result.success && result.output.contains(IdlePumpRepair.SKIPPED)) {
+            return;
+        }
+        if (result.success && (result.output.contains(IdlePumpRepair.OK)
+                || result.output.contains(IdlePumpRepair.REPAIRED))) {
+            pumpCheckFailureLogged = false;
+            if (result.output.contains(IdlePumpRepair.REPAIRED)) {
+                AutomationPrefs.log(this,
+                        "Idle pump restored; verified enabled at speed >= " + minimumSpeed + ".");
+            }
+        } else if (!pumpCheckFailureLogged) {
+            pumpCheckFailureLogged = true;
+            AutomationPrefs.log(this, "Idle pump verification failed: " + result.output);
+        }
     }
 
     private int levelFor(float tempC, int currentLevel) {
@@ -390,7 +483,10 @@ public final class CoolingService extends Service {
         return POLL_NORMAL_MS;
     }
 
-    private void applyLevel(int level, boolean force, String reason) {
+    private synchronized void applyLevel(int level, boolean force, String reason) {
+        if (coolingStopped) {
+            return;
+        }
         int current = AutomationPrefs.get(this).getInt(AutomationPrefs.COOLING_LEVEL, -1);
         if (!force && current == level) {
             return;
@@ -413,7 +509,10 @@ public final class CoolingService extends Service {
         }
     }
 
-    private void turnOffCooling() {
+    private synchronized void turnOffCooling() {
+        // Prevent an already queued poll from restarting the pump after an explicit stop.
+        coolingStopped = true;
+        handler.removeCallbacks(pumpRecheckRunnable);
         clearBoostDeadline();
         RootShell.ShellResult result = RedMagicCoolingStatus.runCommand(
                 RedMagicCoolingStatus.stopCommand(this),
@@ -433,7 +532,7 @@ public final class CoolingService extends Service {
         }
     }
 
-    private void startBoost() {
+    private synchronized void startBoost() {
         boostUntilMs = System.currentTimeMillis() + BOOST_MS;
         AutomationPrefs.get(this).edit()
                 .putLong(AutomationPrefs.COOLING_BOOST_UNTIL_MS, boostUntilMs)
@@ -443,7 +542,7 @@ public final class CoolingService extends Service {
         applyLevel(5, true, "manual boost");
     }
 
-    private void cancelBoost() {
+    private synchronized void cancelBoost() {
         boolean wasActive = boostUntilMs > System.currentTimeMillis();
         clearBoostDeadline();
         if (!Float.isNaN(lastTempC)) {
@@ -454,14 +553,14 @@ public final class CoolingService extends Service {
         }
     }
 
-    private void finishBoost() {
+    private synchronized void finishBoost() {
         clearBoostDeadline();
         if (!Float.isNaN(lastTempC)) {
             applyFromState(true);
         }
     }
 
-    private void restoreBoostDeadline() {
+    private synchronized void restoreBoostDeadline() {
         boostUntilMs = AutomationPrefs.get(this)
                 .getLong(AutomationPrefs.COOLING_BOOST_UNTIL_MS, 0L);
         long remainingMs = boostUntilMs - System.currentTimeMillis();
@@ -472,7 +571,7 @@ public final class CoolingService extends Service {
         }
     }
 
-    private void clearBoostDeadline() {
+    private synchronized void clearBoostDeadline() {
         handler.removeCallbacks(clearBoostRunnable);
         boostUntilMs = 0L;
         AutomationPrefs.get(this).edit().remove(AutomationPrefs.COOLING_BOOST_UNTIL_MS).apply();
