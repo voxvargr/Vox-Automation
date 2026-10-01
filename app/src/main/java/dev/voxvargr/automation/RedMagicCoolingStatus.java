@@ -1,8 +1,15 @@
 package dev.voxvargr.automation;
 
+import android.content.ContentResolver;
 import android.content.Context;
+import android.database.ContentObserver;
+import android.net.Uri;
+import android.os.Build;
+import android.provider.Settings;
 
 final class RedMagicCoolingStatus {
+    private static final String FAN_ICON_SETTING = "game_fan_off_on";
+    private static final String PUMP_ICON_SETTING = "liquid_cooling_off_on";
     private static final Object COMMAND_LOCK = new Object();
     private static boolean iconSyncFailureLogged;
 
@@ -75,9 +82,9 @@ final class RedMagicCoolingStatus {
         }
     }
 
-    static void applyIconPreferenceToCurrentHardware(Context context, String reason) {
+    static boolean applyIconPreferenceToCurrentHardware(Context context, String reason) {
         if (!enabled(context)) {
-            return;
+            return false;
         }
         String command = ""
                 + "if [ ! -e /sys/kernel/fan/fan_enable ] && [ ! -e /proc/driver/micropump/enable ]; then exit 0; fi; "
@@ -92,23 +99,70 @@ final class RedMagicCoolingStatus {
                 + "[ -n \"$FAN_SPEED\" ] && [ -e /sys/kernel/fan/fan_speed_level ] && echo \"$FAN_SPEED\" > /sys/kernel/fan/fan_speed_level; "
                 + "[ -n \"$PUMP\" ] && [ -e /proc/driver/micropump/enable ] && echo \"$PUMP\" > /proc/driver/micropump/enable; "
                 + "[ -n \"$FAN\" ] && [ -e /sys/kernel/fan/fan_enable ] && echo \"$FAN\" > /sys/kernel/fan/fan_enable; ";
-        handleIconSyncResult(context, reason, runCommand(command, 5000));
+        RootShell.ShellResult result = runCommand(command, 5000);
+        handleIconSyncResult(context, reason, result);
+        return result.success;
     }
 
-    static void refreshIconPreferenceToCurrentHardware(Context context, String reason) {
-        applyIconPreferenceToCurrentHardware(context, reason);
-        refreshHiddenIconSettings(context, reason);
+    static void refreshIconPreferenceToCurrentHardware(
+            Context context,
+            ContentObserver sourceObserver,
+            String reason
+    ) {
+        if (applyIconPreferenceToCurrentHardware(context, reason)) {
+            notifyHiddenIconObservers(context, sourceObserver, reason);
+        }
     }
 
-    static void refreshHiddenIconSettings(Context context, String reason) {
+    static boolean repairHiddenIconSettings(Context context, String reason) {
+        if (!hiddenIconsEnabled(context)) {
+            return false;
+        }
+        String command = ""
+                + "FAN_ICON=\"$(settings get global " + FAN_ICON_SETTING + " 2>/dev/null)\"; "
+                + "PUMP_ICON=\"$(settings get system " + PUMP_ICON_SETTING + " 2>/dev/null)\"; "
+                + "if [ \"$FAN_ICON\" != \"0\" ]; then "
+                + "settings put global " + FAN_ICON_SETTING + " 0 || exit 1; fi; "
+                + "if [ \"$PUMP_ICON\" != \"0\" ]; then "
+                + "settings put system " + PUMP_ICON_SETTING + " 0 || exit 1; fi; ";
+        RootShell.ShellResult result = runCommand(command, 5000);
+        handleIconSyncResult(context, reason, result);
+        return result.success;
+    }
+
+    static Uri fanIconUri() {
+        return Settings.Global.getUriFor(FAN_ICON_SETTING);
+    }
+
+    static Uri pumpIconUri() {
+        return Settings.System.getUriFor(PUMP_ICON_SETTING);
+    }
+
+    static void notifyHiddenIconObservers(
+            Context context,
+            ContentObserver sourceObserver,
+            String reason
+    ) {
         if (!hiddenIconsEnabled(context)) {
             return;
         }
-        handleIconSyncResult(
-                context,
-                reason,
-                runCommand(finalIconSettingsCommand(context, "0", "0"), 5000)
-        );
+        try {
+            ContentResolver resolver = context.getContentResolver();
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                resolver.notifyChange(fanIconUri(), sourceObserver, 0);
+                resolver.notifyChange(pumpIconUri(), sourceObserver, 0);
+            } else {
+                resolver.notifyChange(fanIconUri(), sourceObserver, false);
+                resolver.notifyChange(pumpIconUri(), sourceObserver, false);
+            }
+            clearIconSyncFailure();
+        } catch (SecurityException | IllegalArgumentException e) {
+            logIconSyncFailureOnce(
+                    context,
+                    reason + " observer refresh",
+                    e.getMessage()
+            );
+        }
     }
 
     static boolean hiddenIconsEnabled(Context context) {
@@ -175,11 +229,11 @@ final class RedMagicCoolingStatus {
     private static String iconSettingsCommand(Context context, String fan, String pump) {
         // RedMagic SystemUI draws these as vendor views, separate from normal notification/status slots.
         if (AutomationPrefs.enabled(context, AutomationPrefs.ENABLED_REDMAGIC_HIDE_COOLING_ICONS, true)) {
-            return "settings put global game_fan_off_on 0; "
-                    + "settings put system liquid_cooling_off_on 0; ";
+            return "settings put global " + FAN_ICON_SETTING + " 0; "
+                    + "settings put system " + PUMP_ICON_SETTING + " 0; ";
         }
-        return "settings put global game_fan_off_on " + fan + "; "
-                + "settings put system liquid_cooling_off_on " + pump + "; ";
+        return "settings put global " + FAN_ICON_SETTING + " " + fan + "; "
+                + "settings put system " + PUMP_ICON_SETTING + " " + pump + "; ";
     }
 
     private static String finalIconSettingsCommand(
@@ -188,12 +242,8 @@ final class RedMagicCoolingStatus {
             String pump
     ) {
         if (AutomationPrefs.enabled(context, AutomationPrefs.ENABLED_REDMAGIC_HIDE_COOLING_ICONS, true)) {
-            // Recreate the fan key to force a SystemUI observer callback even when its cached view
-            // is visible while the stored value is already zero. Only icon settings are touched here.
-            return "settings delete global game_fan_off_on || exit 1; "
-                    + "settings put global game_fan_off_on 0 || exit 1; "
-                    + "PUMP_ICON=\"$(settings get system liquid_cooling_off_on 2>/dev/null)\"; "
-                    + "[ \"$PUMP_ICON\" = \"0\" ] || settings put system liquid_cooling_off_on 0 || exit 1; ";
+            return "settings put global " + FAN_ICON_SETTING + " 0 || exit 1; "
+                    + "settings put system " + PUMP_ICON_SETTING + " 0 || exit 1; ";
         }
         return iconSettingsCommand(context, fan, pump);
     }

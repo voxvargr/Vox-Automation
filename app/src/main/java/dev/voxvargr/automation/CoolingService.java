@@ -8,17 +8,20 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.database.ContentObserver;
 import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.SystemClock;
 
 import java.io.File;
 import java.io.FileReader;
 import java.io.BufferedReader;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class CoolingService extends Service {
     static final String ACTION_START = "dev.voxvargr.automation.cooling.START";
@@ -35,6 +38,7 @@ public final class CoolingService extends Service {
     private static final long POLL_CHARGING_MS = 60000L;
     private static final long ICON_SYNC_FIRST_DELAY_MS = 30_000L;
     private static final long ICON_SYNC_INTERVAL_MS = 60_000L;
+    private static final long ICON_VIEW_REFRESH_INTERVAL_MS = 5L * 60L * 1000L;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
@@ -46,14 +50,22 @@ public final class CoolingService extends Service {
         }
     };
     private final Runnable clearBoostRunnable = this::finishBoost;
+    private final ContentObserver iconSettingsObserver = new ContentObserver(handler) {
+        @Override
+        public void onChange(boolean selfChange) {
+            queueIconSettingRepair("vendor cooling icon setting changed", false);
+        }
+    };
     private final Runnable iconSyncGuardRunnable = new Runnable() {
         @Override
         public void run() {
             if (RedMagicCoolingStatus.hiddenIconsEnabled(CoolingService.this)) {
-                executor.execute(() -> RedMagicCoolingStatus.refreshHiddenIconSettings(
-                        CoolingService.this,
-                        "periodic cooling icon guard"
-                ));
+                long now = SystemClock.elapsedRealtime();
+                boolean refreshView = now >= nextIconViewRefreshElapsedMs;
+                if (refreshView) {
+                    nextIconViewRefreshElapsedMs = now + ICON_VIEW_REFRESH_INTERVAL_MS;
+                }
+                queueIconSettingRepair("periodic cooling icon guard", refreshView);
             }
             handler.postDelayed(this, ICON_SYNC_INTERVAL_MS);
         }
@@ -65,6 +77,12 @@ public final class CoolingService extends Service {
         }
     };
     private boolean receiverRegistered;
+    private boolean iconSettingsObserverRegistered;
+    private volatile boolean destroyed;
+    private final AtomicBoolean iconRepairRunning = new AtomicBoolean();
+    private final AtomicBoolean iconRepairRequested = new AtomicBoolean();
+    private final AtomicBoolean iconViewRefreshRequested = new AtomicBoolean();
+    private long nextIconViewRefreshElapsedMs;
     private float lastTempC = Float.NaN;
     private boolean lastCharging;
     private boolean loggedChargingSkip;
@@ -77,7 +95,18 @@ public final class CoolingService extends Service {
         startForeground(NOTIFICATION_ID, buildNotification());
         restoreBoostDeadline();
         registerBatteryReceiver();
-        RedMagicCoolingStatus.applyIconPreferenceToCurrentHardware(this, "cooling service start");
+        boolean iconSettingsApplied = RedMagicCoolingStatus.applyIconPreferenceToCurrentHardware(
+                this,
+                "cooling service start"
+        );
+        registerIconSettingsObserver();
+        if (iconSettingsApplied) {
+            RedMagicCoolingStatus.notifyHiddenIconObservers(
+                    this,
+                    iconSettingsObserver,
+                    "cooling service start"
+            );
+        }
         scheduleIconSyncGuard();
         handler.post(pollRunnable);
         AutomationPrefs.log(this, "Cooling service started.");
@@ -98,7 +127,12 @@ public final class CoolingService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
-        RedMagicCoolingStatus.refreshIconPreferenceToCurrentHardware(this, "cooling service command");
+        registerIconSettingsObserver();
+        RedMagicCoolingStatus.refreshIconPreferenceToCurrentHardware(
+                this,
+                iconSettingsObserver,
+                "cooling service command"
+        );
         registerBatteryReceiver();
         if (ACTION_MANUAL_BOOST.equals(action)) {
             startBoost();
@@ -112,9 +146,18 @@ public final class CoolingService extends Service {
 
     @Override
     public void onDestroy() {
+        destroyed = true;
         if (receiverRegistered) {
             unregisterReceiver(batteryReceiver);
             receiverRegistered = false;
+        }
+        if (iconSettingsObserverRegistered) {
+            try {
+                getContentResolver().unregisterContentObserver(iconSettingsObserver);
+            } catch (RuntimeException ignored) {
+                // Service teardown should continue even if the vendor provider is unavailable.
+            }
+            iconSettingsObserverRegistered = false;
         }
         handler.removeCallbacks(pollRunnable);
         handler.removeCallbacks(clearBoostRunnable);
@@ -157,9 +200,78 @@ public final class CoolingService extends Service {
 
     private void scheduleIconSyncGuard() {
         // RedMagic can restore or visually cache its vendor indicators after Vox has hidden them.
-        // Force one refresh after startup, then keep repairing the display state while cooling runs.
+        // Check every minute, but wake an already-correct SystemUI view only every five minutes.
         handler.removeCallbacks(iconSyncGuardRunnable);
+        nextIconViewRefreshElapsedMs = 0L;
         handler.postDelayed(iconSyncGuardRunnable, ICON_SYNC_FIRST_DELAY_MS);
+    }
+
+    private void registerIconSettingsObserver() {
+        if (iconSettingsObserverRegistered) {
+            return;
+        }
+        try {
+            getContentResolver().registerContentObserver(
+                    RedMagicCoolingStatus.fanIconUri(),
+                    false,
+                    iconSettingsObserver
+            );
+            getContentResolver().registerContentObserver(
+                    RedMagicCoolingStatus.pumpIconUri(),
+                    false,
+                    iconSettingsObserver
+            );
+            iconSettingsObserverRegistered = true;
+        } catch (RuntimeException e) {
+            try {
+                getContentResolver().unregisterContentObserver(iconSettingsObserver);
+            } catch (RuntimeException ignored) {
+                // The first URI may not have registered before the failure.
+            }
+            AutomationPrefs.log(this,
+                    "Cooling icon observer registration failed: " + e.getMessage());
+        }
+    }
+
+    private void queueIconSettingRepair(String reason, boolean refreshView) {
+        if (destroyed || !RedMagicCoolingStatus.hiddenIconsEnabled(this)) {
+            return;
+        }
+        iconRepairRequested.set(true);
+        if (refreshView) {
+            iconViewRefreshRequested.set(true);
+        }
+        if (!iconRepairRunning.compareAndSet(false, true)) {
+            return;
+        }
+        executor.execute(() -> {
+            try {
+                if (destroyed) {
+                    return;
+                }
+                do {
+                    iconRepairRequested.set(false);
+                    boolean notifyView = iconViewRefreshRequested.getAndSet(false);
+                    boolean repaired = RedMagicCoolingStatus.repairHiddenIconSettings(this, reason);
+                    if (repaired && notifyView && !destroyed) {
+                        RedMagicCoolingStatus.notifyHiddenIconObservers(
+                                this,
+                                iconSettingsObserver,
+                                reason
+                        );
+                    }
+                } while (iconRepairRequested.get() && !destroyed);
+            } finally {
+                iconRepairRunning.set(false);
+                if (iconRepairRequested.get() && !destroyed) {
+                    handler.post(() -> {
+                        if (iconRepairRequested.get() && !destroyed) {
+                            queueIconSettingRepair(reason, false);
+                        }
+                    });
+                }
+            }
+        });
     }
 
     private void handleBattery(Intent intent, boolean force) {
@@ -290,6 +402,11 @@ public final class CoolingService extends Service {
             int pumpSpeed = RedMagicCoolingStatus.pumpSpeedForAppliedLevel(this, level);
             String pump = pumpSpeed > 0 ? ", pump speed " + pumpSpeed : ", pump off";
             AutomationPrefs.log(this, "Cooling level " + level + pump + " applied from " + reason + ".");
+            RedMagicCoolingStatus.notifyHiddenIconObservers(
+                    this,
+                    iconSettingsObserver,
+                    "cooling level change"
+            );
             RedMagicLightsService.notifyCoolingLevel(this);
         } else {
             AutomationPrefs.log(this, "Cooling level " + level + " failed: " + result.output);
@@ -305,6 +422,11 @@ public final class CoolingService extends Service {
         if (result.success) {
             AutomationPrefs.get(this).edit().putInt(AutomationPrefs.COOLING_LEVEL, 0).apply();
             AutomationPrefs.log(this, "Cooling stopped; pump and fan off.");
+            RedMagicCoolingStatus.notifyHiddenIconObservers(
+                    this,
+                    iconSettingsObserver,
+                    "cooling stopped"
+            );
             RedMagicLightsService.notifyCoolingLevel(this);
         } else {
             AutomationPrefs.log(this, "Cooling stop failed: " + result.output);

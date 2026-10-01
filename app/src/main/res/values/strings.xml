@@ -6,7 +6,7 @@
     <string name="redmagic_lights_channel_name">RedMagic lights</string>
     <string name="redmagic_lights_notification_title">RedMagic light control</string>
     <string name="redmagic_lights_notification_text">Running back LED effects</string>
-    <string name="redmagic_lights_notification_listener_label">Vox Automation RedMagic lights</string>
+    <string name="redmagic_lights_notification_listener_label">Vox Automation alerts and lights</string>
     <string name="dashcam_widget_name">Dashcam mode</string>
     <string name="dashcam_widget_description">Toggle Android Auto off while connecting to a dashcam</string>
     <string name="dashcam_widget_ready">AA ready</string>

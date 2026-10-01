@@ -25,6 +25,7 @@ import android.os.SystemClock;
 
 public final class LocationRefreshService extends Service implements LocationListener {
     static final String ACTION_POST_DRIVE = "dev.voxvargr.automation.ACTION_POST_DRIVE_LOCATION";
+    static final String ACTION_WORK_POLICY = "dev.voxvargr.automation.ACTION_WORK_POLICY_LOCATION";
 
     private static final String CHANNEL_ID = "vox_location_refresh";
     private static final int NOTIFICATION_ID = 22;
@@ -59,7 +60,9 @@ public final class LocationRefreshService extends Service implements LocationLis
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent == null || !ACTION_POST_DRIVE.equals(intent.getAction())) {
+        if (intent == null
+                || (!ACTION_POST_DRIVE.equals(intent.getAction())
+                && !ACTION_WORK_POLICY.equals(intent.getAction()))) {
             stopSelf(startId);
             return START_NOT_STICKY;
         }
@@ -75,12 +78,12 @@ public final class LocationRefreshService extends Service implements LocationLis
     }
 
     private void startRefresh() {
-        if (!AutomationPrefs.enabled(this, AutomationPrefs.ENABLED_CONTEXT)) {
+        if (!engine.placeTrackingNeeded(this)) {
             stopRefresh();
             return;
         }
         if (!hasLocationPermission()) {
-            AutomationPrefs.log(this, "Post-drive location refresh skipped; permission missing.");
+            AutomationPrefs.log(this, "Location refresh skipped; permission missing.");
             stopRefresh();
             return;
         }
@@ -107,7 +110,7 @@ public final class LocationRefreshService extends Service implements LocationLis
         locationFallbackStarted = true;
         Location last = bestLastLocation();
         if (usableCachedLocation(last)) {
-            engine.refreshLocationState(this, last, "post-drive last location");
+            engine.refreshLocationState(this, last, "fresh cached location after " + reason);
             AutomationPrefs.log(this, "Fresh cached location used after " + reason + "; GPS refresh skipped.");
             stopRefresh();
             return;
@@ -127,19 +130,19 @@ public final class LocationRefreshService extends Service implements LocationLis
             locationManager.requestLocationUpdates(provider, MIN_UPDATE_MS,
                     MIN_UPDATE_METERS, this, getMainLooper());
             startedUpdates = true;
-            AutomationPrefs.log(this, "Post-drive location refresh started for 4 minutes after " + reason + ".");
+            AutomationPrefs.log(this, "Location refresh started for 4 minutes after " + reason + ".");
         } catch (SecurityException e) {
-            AutomationPrefs.log(this, "Post-drive location refresh denied: " + e.getMessage());
+            AutomationPrefs.log(this, "Location refresh denied: " + e.getMessage());
             stopRefresh();
         } catch (RuntimeException e) {
-            AutomationPrefs.log(this, "Post-drive location refresh failed: " + e.getMessage());
+            AutomationPrefs.log(this, "Location refresh failed: " + e.getMessage());
             stopRefresh();
         }
     }
 
     @Override
     public void onLocationChanged(Location location) {
-        engine.refreshLocationState(this, location, "post-drive GPS after " + reason);
+        engine.refreshLocationState(this, location, "GPS refresh after " + reason);
         engine.refreshWifiState(this, "visible Wi-Fi after " + reason);
     }
 
@@ -241,7 +244,7 @@ public final class LocationRefreshService extends Service implements LocationLis
         return builder
                 .setSmallIcon(getApplicationInfo().icon)
                 .setContentTitle("Updating places")
-                .setContentText("Checking Home and Work after drive")
+                .setContentText("Checking saved Home and Work locations")
                 .setContentIntent(pendingIntent)
                 .setOngoing(false)
                 .build();

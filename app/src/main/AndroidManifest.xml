@@ -5,6 +5,9 @@
     <uses-feature
         android:name="android.hardware.location"
         android:required="false" />
+    <uses-feature
+        android:name="android.hardware.telephony"
+        android:required="false" />
 
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
@@ -25,12 +28,19 @@
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_SMS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SEND_SMS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
         <package android:name="app.lawnchair" />
         <package android:name="com.x8bit.bitwarden" />
+        <package android:name="com.google.android.apps.messaging" />
         <package android:name="org.skvalex.cr" />
         <package android:name="com.artemchep.pocketmode" />
         <package android:name="com.carriez.flutter_hbb" />
@@ -55,6 +65,12 @@
         <activity
             android:name=".MapPickerActivity"
             android:exported="false" />
+
+        <provider
+            android:name=".TransferFileProvider"
+            android:authorities="${applicationId}.transfer"
+            android:exported="false"
+            android:grantUriPermissions="true" />
 
         <service
             android:name=".CoolingService"
@@ -104,6 +120,8 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="android.intent.action.ACTION_POWER_CONNECTED" />
                 <action android:name="android.intent.action.ACTION_POWER_DISCONNECTED" />
+                <action android:name="android.intent.action.BATTERY_LOW" />
+                <action android:name="android.intent.action.BATTERY_OKAY" />
                 <action android:name="android.app.action.ENTER_CAR_MODE" />
                 <action android:name="android.app.action.EXIT_CAR_MODE" />
                 <action android:name="android.bluetooth.device.action.ACL_CONNECTED" />
@@ -128,5 +146,16 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/dashcam_mode_widget_info" />
         </receiver>
+        <receiver
+            android:name=".IncomingSmsReceiver"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
+            </intent-filter>
+        </receiver>
+        <receiver
+            android:name=".SmsSentReceiver"
+            android:exported="false" />
     </application>
 </manifest>

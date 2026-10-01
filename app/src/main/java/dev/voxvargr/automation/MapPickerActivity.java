@@ -233,6 +233,12 @@ public final class MapPickerActivity extends Activity {
         Place place = PlaceStore.add(this, selectedKind, mapView.centerLatitude(),
                 mapView.centerLongitude(), radius, currentLocation);
         engine.registerPlaces(this);
+        if (AutomationPrefs.get(this).getBoolean(
+                AutomationPrefs.ENABLED_DEVICE_WORK_PHONE,
+                false
+        )) {
+            engine.startWorkLocationRefresh(this, "map place added");
+        }
         engine.applyContextProfiles(this, "map place added");
         AutomationPrefs.log(this, "Added " + place.name + " from map picker.");
         Toast.makeText(this, place.name + " saved", Toast.LENGTH_SHORT).show();

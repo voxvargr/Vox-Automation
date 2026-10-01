@@ -9,3 +9,4 @@ captures/
 *.aab
 tools/ffmpeg/
 artifacts/video_analysis/
+artifacts/recovery-*/

@@ -1,6 +1,7 @@
 package dev.voxvargr.automation;
 
 import android.Manifest;
+import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.net.ConnectivityManager;
@@ -13,6 +14,7 @@ import android.os.Build;
 import android.os.SystemClock;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -72,6 +74,7 @@ final class WifiFingerprint {
         return visible(context, Long.MAX_VALUE);
     }
 
+    @SuppressLint("MissingPermission")
     static List<WifiFingerprint> visible(Context context, long maxAgeMs) {
         ArrayList<WifiFingerprint> networks = new ArrayList<>();
         WifiManager manager = (WifiManager) context.getApplicationContext()
@@ -96,7 +99,8 @@ final class WifiFingerprint {
             }
         } catch (RuntimeException ignored) {
         }
-        networks.sort((left, right) -> Integer.compare(right.levelDbm, left.levelDbm));
+        Collections.sort(networks,
+                (left, right) -> Integer.compare(right.levelDbm, left.levelDbm));
         return networks;
     }
 

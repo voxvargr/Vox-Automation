@@ -17,8 +17,41 @@ final class AutomationPrefs {
     static final String ENABLED_REDMAGIC_HIDE_COOLING_ICONS = "enabled_redmagic_hide_cooling_icons";
     static final String ENABLED_REDMAGIC_IDLE_PUMP = "enabled_redmagic_idle_pump";
     static final String ENABLED_REDMAGIC_LIGHTS = "enabled_redmagic_lights";
+    static final String ENABLED_REDMAGIC_BLOCK_BATTERY_DRAIN_REMINDERS =
+            "enabled_redmagic_block_battery_drain_reminders";
     static final String ENABLED_VPN_PRIVATE_DNS = "enabled_vpn_private_dns";
+    static final String ENABLED_DEVICE_WORK_PHONE = "enabled_device_work_phone";
     static final String REDMAGIC_SECTION_EXPANDED = "redmagic_section_expanded";
+    static final String WORK_PHONE_SECTION_EXPANDED = "work_phone_section_expanded";
+    static final String WORK_FORWARD_DESTINATION = "work_forward_destination";
+    static final String WORK_FORWARD_MISSED_CALLS = "work_forward_missed_calls";
+    static final String WORK_FORWARD_SMS = "work_forward_sms";
+    static final String WORK_FORWARD_GOOGLE_MESSAGES_RCS =
+            "work_forward_google_messages_rcs";
+    static final String WORK_FORWARD_NOTIFICATIONS = "work_forward_notifications";
+    static final String WORK_FORWARD_NOTIFICATION_PACKAGES =
+            "work_forward_notification_packages";
+    static final String WORK_FORWARD_BATTERY = "work_forward_battery";
+    static final String WORK_FORWARD_BATTERY_THRESHOLD = "work_forward_battery_threshold";
+    static final String WORK_FORWARD_RULE_ENABLED = "work_forward_rule_enabled";
+    static final String WORK_FORWARD_RULE_START_MINUTE = "work_forward_rule_start_minute";
+    static final String WORK_FORWARD_RULE_END_MINUTE = "work_forward_rule_end_minute";
+    static final String WORK_FORWARD_RULE_DAY_MODE = "work_forward_rule_day_mode";
+    static final String WORK_FORWARD_RULE_LOCATION_MODE = "work_forward_rule_location_mode";
+    static final String WORK_FORWARD_PRESENCE_KNOWN = "work_forward_presence_known";
+    static final String WORK_FORWARD_PRESENCE_UPDATED_MS = "work_forward_presence_updated_ms";
+    static final String WORK_FORWARD_LAST_BATTERY_ALERT_PERCENT =
+            "work_forward_last_battery_alert_percent";
+    static final String WORK_FORWARD_LAST_BATTERY_ALERT_MS =
+            "work_forward_last_battery_alert_ms";
+    static final String WORK_FORWARD_RECENT_EVENT_HASHES = "work_forward_recent_event_hashes";
+    static final String WORK_FORWARD_RECENT_CARRIER_SMS_BODY_HASHES =
+            "work_forward_recent_carrier_sms_body_hashes";
+    static final String WORK_FORWARD_CARRIER_SMS_HASH_SALT =
+            "work_forward_carrier_sms_hash_salt";
+    static final String WORK_FORWARD_IN_FLIGHT_SMS_BATCHES =
+            "work_forward_in_flight_sms_batches";
+    static final String WORK_FORWARD_LAST_STATUS = "work_forward_last_status";
     static final String NIGHT_MODE = "night_mode";
     static final String PLACES_JSON = "places_json";
     static final String LAST_LOG = "last_log";

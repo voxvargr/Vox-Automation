@@ -1,24 +1,25 @@
 package dev.voxvargr.automation;
 
 import android.Manifest;
+import android.app.Activity;
 import android.app.AlarmManager;
 import android.app.PendingIntent;
 import android.app.UiModeManager;
 import android.bluetooth.BluetoothDevice;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.location.Location;
 import android.location.LocationManager;
 import android.media.AudioManager;
 import android.net.Uri;
+import android.os.BatteryManager;
 import android.os.Build;
 import android.os.SystemClock;
 import android.provider.Settings;
 
-import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.Calendar;
 import java.util.List;
 import java.util.Locale;
@@ -75,6 +76,10 @@ final class AutomationEngine {
         } else if (Intent.ACTION_POWER_CONNECTED.equals(action)
                 || Intent.ACTION_POWER_DISCONNECTED.equals(action)) {
             startCoolingIfEnabled(context);
+            WorkPhoneForwarder.checkBattery(context, currentBatteryPercent(context));
+        } else if (Intent.ACTION_BATTERY_LOW.equals(action)
+                || Intent.ACTION_BATTERY_OKAY.equals(action)) {
+            WorkPhoneForwarder.checkBattery(context, currentBatteryPercent(context));
         } else if (ACTION_BOOT_REPAIR.equals(action)) {
             if (AutomationPrefs.enabled(context, AutomationPrefs.ENABLED_BOOT_REPAIR)) {
                 runBootRepair(context);
@@ -105,6 +110,39 @@ final class AutomationEngine {
         startCoolingIfEnabled(context);
         startRedMagicLightsIfEnabled(context);
         startVpnPrivateDnsIfEnabled(context);
+        if (AutomationPrefs.enabled(
+                context,
+                AutomationPrefs.ENABLED_DEVICE_WORK_PHONE,
+                false
+        ) && ("boot".equals(reason)
+                || "app launch".equals(reason)
+                || "package replaced".equals(reason)
+                || "health check".equals(reason))) {
+            startWorkLocationRefresh(context, reason);
+        }
+        WorkPhoneForwarder.checkBattery(context, currentBatteryPercent(context));
+    }
+
+    void reconcileRuntimeAfterSettingsImport(Context context) {
+        SharedPreferences prefs = AutomationPrefs.get(context);
+        // Truck snapshots can contain the already-applied Work profile, so unwind Truck first
+        // and Work second to restore the true pre-profile volumes.
+        if (prefs.getBoolean(AutomationPrefs.TRUCK_ACTIVE, false)) {
+            restoreTruckState(context);
+        }
+        if (prefs.getBoolean(AutomationPrefs.WORK_ACTIVE, false)) {
+            restoreWorkState(context);
+        }
+        prefs.edit()
+                .putBoolean(AutomationPrefs.TRUCK_ACTIVE, false)
+                .putBoolean(AutomationPrefs.WORK_ACTIVE, false)
+                .putBoolean(AutomationPrefs.ANDROID_AUTO_ACTIVE, false)
+                .remove(AutomationPrefs.TRUCK_PREV_MEDIA)
+                .remove(AutomationPrefs.TRUCK_PREV_NOTIFICATION)
+                .remove(AutomationPrefs.TRUCK_PREV_TIMEOUT_MS)
+                .remove(AutomationPrefs.WORK_PREV_NOTIFICATION)
+                .remove(AutomationPrefs.WORK_PREV_RING)
+                .apply();
     }
 
     void scheduleNightAlarms(Context context) {
@@ -113,8 +151,9 @@ final class AutomationEngine {
     }
 
     void refreshNightFlagFromClock(Context context) {
-        LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());
-        int minuteOfDay = now.getHour() * 60 + now.getMinute();
+        Calendar now = Calendar.getInstance();
+        int minuteOfDay = now.get(Calendar.HOUR_OF_DAY) * 60
+                + now.get(Calendar.MINUTE);
         boolean night = minuteOfDay >= (19 * 60 + 30) || minuteOfDay < (7 * 60);
         AutomationPrefs.get(context).edit().putBoolean(AutomationPrefs.NIGHT_MODE, night).apply();
     }
@@ -124,8 +163,12 @@ final class AutomationEngine {
     }
 
     private void registerPlaces(Context context, boolean logSuccess) {
-        if (!hasLocationPermission(context)) {
-            AutomationPrefs.log(context, "Location permission is needed before places can wake the app.");
+        if (!placeTrackingNeeded(context)) {
+            return;
+        }
+        if (!hasFineLocationPermission(context)) {
+            AutomationPrefs.log(context,
+                    "Precise location permission is needed before saved places can wake the app.");
             return;
         }
         LocationManager manager = (LocationManager) context.getSystemService(Context.LOCATION_SERVICE);
@@ -135,7 +178,13 @@ final class AutomationEngine {
         List<Place> places = PlaceStore.load(context);
         for (Place place : places) {
             PendingIntent pendingIntent = placeIntent(context, place);
-            manager.removeProximityAlert(pendingIntent);
+            try {
+                manager.removeProximityAlert(pendingIntent);
+            } catch (SecurityException e) {
+                AutomationPrefs.log(context,
+                        "Could not refresh " + place.name + ": " + e.getMessage());
+                continue;
+            }
             if (!place.enabled) {
                 continue;
             }
@@ -154,6 +203,50 @@ final class AutomationEngine {
         if (logSuccess) {
             AutomationPrefs.log(context, "Registered " + places.size() + " saved places.");
         }
+    }
+
+    void unregisterPlaces(Context context, List<Place> places) {
+        if (places == null || places.isEmpty()) {
+            return;
+        }
+        LocationManager manager = (LocationManager) context.getSystemService(Context.LOCATION_SERVICE);
+        if (manager == null) {
+            return;
+        }
+        for (Place place : places) {
+            try {
+                manager.removeProximityAlert(placeIntent(context, place));
+            } catch (SecurityException e) {
+                AutomationPrefs.log(context,
+                        "Could not unregister " + place.name + ": " + e.getMessage());
+            }
+        }
+    }
+
+    boolean placeTrackingNeeded(Context context) {
+        if (AutomationPrefs.enabled(context, AutomationPrefs.ENABLED_CONTEXT)) {
+            return true;
+        }
+        return workPhonePresenceNeeded(context);
+    }
+
+    private boolean workPhonePresenceNeeded(Context context) {
+        if (!AutomationPrefs.enabled(
+                context,
+                AutomationPrefs.ENABLED_DEVICE_WORK_PHONE,
+                false
+        )) {
+            return false;
+        }
+        SharedPreferences prefs = AutomationPrefs.get(context);
+        if (prefs.getBoolean(AutomationPrefs.WORK_FORWARD_BATTERY, true)) {
+            return true;
+        }
+        return prefs.getBoolean(AutomationPrefs.WORK_FORWARD_RULE_ENABLED, false)
+                && "work".equals(prefs.getString(
+                AutomationPrefs.WORK_FORWARD_RULE_LOCATION_MODE,
+                WorkPhonePolicy.DEFAULT_RULE_LOCATION_MODE
+        ));
     }
 
     void applyContextProfiles(Context context, String reason) {
@@ -188,18 +281,23 @@ final class AutomationEngine {
     }
 
     void refreshLocationState(Context context, Location location, String reason) {
-        if (!AutomationPrefs.enabled(context, AutomationPrefs.ENABLED_CONTEXT) || location == null) {
+        if (!placeTrackingNeeded(context) || location == null) {
             return;
         }
+        boolean presenceKnown = workPresenceResolvedByLocation(context, location);
         boolean wasAtWork = PlaceStore.insideAny(context, Place.KIND_WORK);
         boolean changed = PlaceStore.updateInsideStatesFromLocation(context, location);
         boolean nowAtWork = PlaceStore.insideAny(context, Place.KIND_WORK);
+        SharedPreferences.Editor presenceEditor = AutomationPrefs.get(context).edit();
+        putWorkPresence(presenceEditor, presenceKnown);
+        presenceEditor.apply();
         if (wasAtWork && !nowAtWork) {
             restoreWorkState(context);
         }
-        if (changed) {
+        if (changed && AutomationPrefs.enabled(context, AutomationPrefs.ENABLED_CONTEXT)) {
             applyContextProfiles(context, reason);
         }
+        WorkPhoneForwarder.onPresenceChanged(context, currentBatteryPercent(context));
     }
 
     boolean refreshWifiState(Context context, String reason) {
@@ -207,7 +305,7 @@ final class AutomationEngine {
     }
 
     boolean refreshWifiState(Context context, String reason, long maxAgeMs) {
-        if (!AutomationPrefs.enabled(context, AutomationPrefs.ENABLED_CONTEXT)) {
+        if (!placeTrackingNeeded(context)) {
             return false;
         }
         List<WifiFingerprint> wifi = WifiFingerprint.visible(context, maxAgeMs);
@@ -216,10 +314,19 @@ final class AutomationEngine {
             wifi.add(0, current);
         }
         PlaceStore.WifiUpdate update = PlaceStore.updateInsideStatesFromWifi(context, wifi);
-        if (update.changed) {
+        if (update.matched) {
+            SharedPreferences.Editor presenceEditor = AutomationPrefs.get(context).edit();
+            putWorkPresence(presenceEditor, update.workPresenceResolved);
+            presenceEditor.apply();
+        }
+        if (update.changed && AutomationPrefs.enabled(context, AutomationPrefs.ENABLED_CONTEXT)) {
             applyContextProfiles(context, reason);
         }
-        return update.matched;
+        if (update.changed || update.matched) {
+            WorkPhoneForwarder.onPresenceChanged(context, currentBatteryPercent(context));
+        }
+        return update.matched
+                && (!workPhonePresenceNeeded(context) || update.workPresenceResolved);
     }
 
     void runBootRepair(Context context) {
@@ -323,7 +430,7 @@ final class AutomationEngine {
     }
 
     private void handleGeofence(Context context, Intent intent) {
-        if (!AutomationPrefs.enabled(context, AutomationPrefs.ENABLED_CONTEXT)) {
+        if (!placeTrackingNeeded(context)) {
             return;
         }
         String id = intent.getStringExtra("place_id");
@@ -332,15 +439,35 @@ final class AutomationEngine {
         if (id == null || kind == null) {
             return;
         }
+        Place eventPlace = currentEnabledPlace(context, id, kind);
+        if (eventPlace == null) {
+            AutomationPrefs.log(context, "Ignored a stale saved-place event.");
+            return;
+        }
         boolean wasAtWork = PlaceStore.insideAny(context, Place.KIND_WORK);
-        AutomationPrefs.get(context).edit()
-                .putBoolean(AutomationPrefs.insideKey(id), entering)
-                .apply();
+        SharedPreferences.Editor presenceEditor = AutomationPrefs.get(context).edit()
+                .putBoolean(AutomationPrefs.insideKey(id), entering);
+        boolean workPlaceEvent = Place.KIND_WORK.equals(eventPlace.kind);
+        boolean presenceResolved = WorkPhonePolicy.placeEventResolvesPresence(
+                workPlaceEvent,
+                entering,
+                !workPlaceEvent && workPresenceResolvedByPlaceEvent(context, eventPlace),
+                workPlaceEvent && anotherWorkPlaceIsInside(context, eventPlace.id),
+                workPlaceEvent && workExitIsClearlyAwayFromOtherWork(context, eventPlace)
+        );
+        if (presenceResolved && !Place.KIND_WORK.equals(eventPlace.kind)) {
+            clearWorkInsideStates(context, presenceEditor);
+        }
+        putWorkPresence(presenceEditor, presenceResolved);
+        presenceEditor.apply();
         boolean nowAtWork = PlaceStore.insideAny(context, Place.KIND_WORK);
         if (wasAtWork && !nowAtWork) {
             restoreWorkState(context);
         }
-        applyContextProfiles(context, (entering ? "entering " : "leaving ") + kind);
+        if (AutomationPrefs.enabled(context, AutomationPrefs.ENABLED_CONTEXT)) {
+            applyContextProfiles(context, (entering ? "entering " : "leaving ") + kind);
+        }
+        WorkPhoneForwarder.onPresenceChanged(context, currentBatteryPercent(context));
     }
 
     private void handleAndroidAuto(Context context, boolean active) {
@@ -399,9 +526,13 @@ final class AutomationEngine {
     }
 
     private void startPostDriveLocationRefresh(Context context, String reason) {
-        if (!AutomationPrefs.enabled(context, AutomationPrefs.ENABLED_CONTEXT)) {
+        if (!placeTrackingNeeded(context)) {
             return;
         }
+        if (!canStartLocationRefresh(context, true)) {
+            return;
+        }
+        clearWorkPresence(context);
         Intent service = new Intent(context, LocationRefreshService.class)
                 .setAction(LocationRefreshService.ACTION_POST_DRIVE)
                 .putExtra("reason", reason);
@@ -412,7 +543,35 @@ final class AutomationEngine {
                 context.startService(service);
             }
         } catch (RuntimeException e) {
+            clearWorkPresence(context);
             AutomationPrefs.log(context, "Post-drive location refresh could not start: " + e.getMessage());
+        }
+    }
+
+    void startWorkLocationRefresh(Context context, String reason) {
+        if (!placeTrackingNeeded(context)) {
+            return;
+        }
+        if (!canStartLocationRefresh(context, !(context instanceof Activity))) {
+            return;
+        }
+        // A refresh is authoritative only after it produces current Wi-Fi or location evidence.
+        // Clearing first keeps a timeout/provider failure fail-closed instead of reusing an old
+        // known-away result.
+        clearWorkPresence(context);
+        Intent service = new Intent(context, LocationRefreshService.class)
+                .setAction(LocationRefreshService.ACTION_WORK_POLICY)
+                .putExtra("reason", reason);
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(service);
+            } else {
+                context.startService(service);
+            }
+        } catch (RuntimeException e) {
+            clearWorkPresence(context);
+            AutomationPrefs.log(context,
+                    "Work location refresh could not start: " + e.getMessage());
         }
     }
 
@@ -647,9 +806,186 @@ final class AutomationEngine {
                 || context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
     }
 
+    private boolean hasFineLocationPermission(Context context) {
+        return context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private boolean canStartLocationRefresh(Context context, boolean backgroundStart) {
+        if (!hasLocationPermission(context)) {
+            clearWorkPresence(context);
+            AutomationPrefs.log(context, "Location refresh skipped; permission missing.");
+            return false;
+        }
+        if (backgroundStart
+                && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                && context.checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                != PackageManager.PERMISSION_GRANTED) {
+            clearWorkPresence(context);
+            AutomationPrefs.log(context,
+                    "Background location permission is needed for automatic Work refreshes.");
+            return false;
+        }
+        return true;
+    }
+
+    private boolean hasEnabledWorkPlace(Context context) {
+        for (Place place : PlaceStore.load(context)) {
+            if (place.enabled && Place.KIND_WORK.equals(place.kind)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private Place currentEnabledPlace(Context context, String id, String kind) {
+        for (Place place : PlaceStore.load(context)) {
+            if (place.enabled && place.id.equals(id) && place.kind.equals(kind)) {
+                return place;
+            }
+        }
+        return null;
+    }
+
+    private boolean workPresenceResolvedByPlaceEvent(Context context, Place eventPlace) {
+        boolean foundWork = false;
+        for (Place work : PlaceStore.load(context)) {
+            if (!work.enabled || !Place.KIND_WORK.equals(work.kind)) {
+                continue;
+            }
+            foundWork = true;
+            float[] distance = new float[1];
+            Location.distanceBetween(
+                    eventPlace.latitude,
+                    eventPlace.longitude,
+                    work.latitude,
+                    work.longitude,
+                    distance
+            );
+            if (distance[0] <= eventPlace.radiusMeters + work.radiusMeters + 250f) {
+                return false;
+            }
+        }
+        return foundWork;
+    }
+
+    private boolean anotherWorkPlaceIsInside(Context context, String eventPlaceId) {
+        SharedPreferences prefs = AutomationPrefs.get(context);
+        for (Place place : PlaceStore.load(context)) {
+            if (place.enabled
+                    && Place.KIND_WORK.equals(place.kind)
+                    && !place.id.equals(eventPlaceId)
+                    && prefs.getBoolean(AutomationPrefs.insideKey(place.id), false)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean workExitIsClearlyAwayFromOtherWork(Context context, Place exitedWork) {
+        for (Place other : PlaceStore.load(context)) {
+            if (!other.enabled
+                    || !Place.KIND_WORK.equals(other.kind)
+                    || other.id.equals(exitedWork.id)) {
+                continue;
+            }
+            float[] distance = new float[1];
+            Location.distanceBetween(
+                    exitedWork.latitude,
+                    exitedWork.longitude,
+                    other.latitude,
+                    other.longitude,
+                    distance
+            );
+            if (distance[0] <= exitedWork.radiusMeters + other.radiusMeters + 250f) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void clearWorkInsideStates(
+            Context context,
+            SharedPreferences.Editor editor
+    ) {
+        for (Place place : PlaceStore.load(context)) {
+            if (place.enabled && Place.KIND_WORK.equals(place.kind)) {
+                editor.putBoolean(AutomationPrefs.insideKey(place.id), false);
+            }
+        }
+    }
+
+    private void clearWorkPresence(Context context) {
+        SharedPreferences.Editor editor = AutomationPrefs.get(context).edit();
+        putWorkPresence(editor, false);
+        editor.apply();
+    }
+
+    private boolean workPresenceResolvedByLocation(Context context, Location location) {
+        if (!location.hasAccuracy()
+                || Float.isNaN(location.getAccuracy())
+                || Float.isInfinite(location.getAccuracy())
+                || location.getAccuracy() < 0f) {
+            return false;
+        }
+        boolean foundWork = false;
+        boolean ambiguous = false;
+        for (Place place : PlaceStore.load(context)) {
+            if (!place.enabled || !Place.KIND_WORK.equals(place.kind)) {
+                continue;
+            }
+            foundWork = true;
+            float[] distance = new float[1];
+            Location.distanceBetween(
+                    location.getLatitude(),
+                    location.getLongitude(),
+                    place.latitude,
+                    place.longitude,
+                    distance
+            );
+            if (distance[0] <= place.radiusMeters) {
+                // A point inside Work is conservatively treated as at Work even when its
+                // uncertainty also extends beyond the boundary.
+                return true;
+            }
+            if (distance[0] - location.getAccuracy() <= place.radiusMeters) {
+                ambiguous = true;
+            }
+        }
+        return foundWork && !ambiguous;
+    }
+
+    private void putWorkPresence(SharedPreferences.Editor editor, boolean known) {
+        editor.putBoolean(AutomationPrefs.WORK_FORWARD_PRESENCE_KNOWN, known);
+        if (known) {
+            editor.putLong(
+                    AutomationPrefs.WORK_FORWARD_PRESENCE_UPDATED_MS,
+                    System.currentTimeMillis()
+            );
+        } else {
+            editor.remove(AutomationPrefs.WORK_FORWARD_PRESENCE_UPDATED_MS);
+        }
+    }
+
     private boolean hasBluetoothPermission(Context context) {
         return Build.VERSION.SDK_INT < Build.VERSION_CODES.S
                 || context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private int currentBatteryPercent(Context context) {
+        Intent battery = context.registerReceiver(
+                null,
+                new IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+        );
+        if (battery == null) {
+            return -1;
+        }
+        int level = battery.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+        int scale = battery.getIntExtra(BatteryManager.EXTRA_SCALE, -1);
+        if (level < 0 || scale <= 0) {
+            return -1;
+        }
+        return Math.max(0, Math.min(100, Math.round(level * 100f / scale)));
     }
 
     private String survivalCommand(String packageName) {
