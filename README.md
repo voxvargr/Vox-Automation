@@ -2,6 +2,17 @@
 
 Purpose-built Android replacement for the user's remaining MacroDroid automations.
 
+## Unified Phone Build (0.2.2)
+
+One app contains the OnePlus Work Phone controls, the RedMagic idle-pump repair,
+cooling-icon recovery, battery-reminder suppression, and settings sharing/import.
+Install the same APK as an update on both phones to retain each phone's settings.
+
+The source is maintained on GitHub's `main` branch. See [build instructions](docs/building.md)
+for building on another machine with the original signing identity, and the
+[October 7 comparison](docs/unified-build-20261007.md) for the supplied APK/settings audit.
+Private settings and the signing key are kept outside the source repository.
+
 ## Verified Source Recovery (2026-10-01)
 
 Recovery commit `463a89e` reproduces the contents of the working `0.2.0` / version-code `2` APK

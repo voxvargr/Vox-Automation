@@ -10,3 +10,7 @@ captures/
 tools/ffmpeg/
 artifacts/video_analysis/
 artifacts/recovery-*/
+artifacts/unified-*/
+*.keystore
+*.jks
+*.voxsettings*.json
