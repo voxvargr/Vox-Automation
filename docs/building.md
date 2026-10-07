@@ -74,13 +74,13 @@ certificate against the fingerprint above, and install it as an update. Updating
 does not require importing settings. For a fresh installation, import only that
 phone's settings export, grant its permissions, and enable the intended device role.
 
-## GitHub verification and releases
+## Source updates
 
-Every push and pull request runs the build, unit tests, lint, and both pump
-regression suites. GitHub uses a temporary development key for verification and
-uploads test reports, not an APK for updating phones. The private key is not sent
-to GitHub. Build the update APK locally with the original key, then publish that
-verified APK on a release tagged to the matching source commit.
+GitHub stores source only; it does not build the app. After editing, run the local
+build and tests above, commit the source changes, and push `main`. Tag each
+distributed version so the APK can be traced to its source. Other machines can
+clone or pull `main`, supply the private signing-key backup, and build locally.
+Distribute the verified APK through the existing Proton Drive location.
 
 Settings exports contain private phone and location information. Keep them in
 private backups, separate from GitHub source and release attachments. A host build
