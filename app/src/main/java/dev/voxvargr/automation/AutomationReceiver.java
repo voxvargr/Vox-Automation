@@ -17,6 +17,15 @@ public final class AutomationReceiver extends BroadcastReceiver {
         EXECUTOR.execute(() -> {
             try {
                 new AutomationEngine().handleBroadcast(appContext, intent);
+                String action = intent == null ? "" : intent.getAction();
+                if (Intent.ACTION_BOOT_COMPLETED.equals(action)
+                        || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)
+                        || Intent.ACTION_USER_UNLOCKED.equals(action)) {
+                    ForwardRuntime.get(appContext).reconcile();
+                } else if (Intent.ACTION_TIMEZONE_CHANGED.equals(action)
+                        || Intent.ACTION_TIME_CHANGED.equals(action)) {
+                    Forwarding.get(appContext).reconsiderDelivery();
+                }
             } finally {
                 pendingResult.finish();
             }

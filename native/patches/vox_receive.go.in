@@ -1,0 +1,223 @@
+// Copyright 2026 Vox Automation contributors.
+// SPDX-License-Identifier: BSD-3-Clause
+// Version-pinned adapter for upstream Taildrop, not a replacement wire protocol.
+package taildrop
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"tailscale.com/ipn/ipnlocal"
+	"tailscale.com/ipn/localapi"
+)
+
+// VoxReceiveHooks connects completion to app-private durable receipt bookkeeping.
+// Install before starting the one embedded node. No content crosses these hooks.
+type VoxReceiveHooks struct {
+	Begin      func(peerID, name string, size, offset int64) (string, error)
+	Progress   func(id string, received int64)
+	Complete   func(id, peerID, name, finalPath string, size int64) error
+	Failed     func(id string, err error)
+	CheckQuota func() error
+}
+
+var voxHooks atomic.Pointer[VoxReceiveHooks]
+
+func SetVoxReceiveHooks(h *VoxReceiveHooks) { voxHooks.Store(h) }
+
+var voxGates sync.Map // extensionForPut -> *voxGate; one gate per backend, not a global receive switch.
+var errVoxReceivingOff = errors.New("file receiving disabled")
+
+const voxMaxFileBytes int64 = 2 << 30
+
+type voxGate struct {
+	mu         sync.Mutex
+	enabled    bool
+	generation uint64
+	active     map[*voxLease]bool
+}
+type voxLease struct {
+	gate             *voxGate
+	generation       uint64
+	ctx              context.Context
+	cancel           context.CancelFunc
+	body             io.ReadCloser
+	peerID, id, name string
+	received         int64
+	checkedAt        int64
+	upload           bool
+	completed        bool
+	initialErr       error
+	abort            func()
+}
+
+func voxGateFor(ext extensionForPut) *voxGate {
+	v, _ := voxGates.LoadOrStore(ext, &voxGate{active: make(map[*voxLease]bool)})
+	return v.(*voxGate)
+}
+func voxShutdown(ext extensionForPut) {
+	if v, ok := voxGates.LoadAndDelete(ext); ok {
+		v.(*voxGate).set(false)
+	}
+}
+func (g *voxGate) set(enabled bool) {
+	g.mu.Lock()
+	g.enabled = enabled
+	if !enabled {
+		g.generation++
+	}
+	var active []*voxLease
+	if !enabled {
+		for l := range g.active {
+			active = append(active, l)
+		}
+	}
+	g.mu.Unlock()
+	for _, l := range active {
+		l.cancel()
+		if l.abort != nil {
+			l.abort()
+		}
+		if l.body != nil {
+			l.body.Close()
+		}
+	}
+}
+func voxBegin(ext extensionForPut, peerID string, w http.ResponseWriter, r *http.Request) (*voxLease, error) {
+	abort := func() {
+		rc := http.NewResponseController(w)
+		rc.SetReadDeadline(time.Now())
+		rc.SetWriteDeadline(time.Now())
+	}
+	return voxGateFor(ext).begin(peerID, r, abort)
+}
+func (g *voxGate) begin(peerID string, r *http.Request, abort ...func()) (*voxLease, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if !g.enabled {
+		return nil, errVoxReceivingOff
+	}
+	if len(g.active) >= 4 {
+		return nil, errors.New("incoming transfer limit")
+	}
+	if r.Method == http.MethodPut {
+		uploads := 0
+		for l := range g.active {
+			if l.upload {
+				uploads++
+			}
+		}
+		if uploads >= 2 {
+			return nil, errors.New("incoming upload limit")
+		}
+	}
+	ctx, cancel := context.WithCancel(r.Context())
+	l := &voxLease{gate: g, generation: g.generation, ctx: ctx, cancel: cancel, body: r.Body, peerID: peerID, upload: r.Method == http.MethodPut}
+	if len(abort) > 0 {
+		l.abort = abort[0]
+	}
+	g.active[l] = true
+	return l, nil
+}
+func (l *voxLease) Reader(r io.ReadCloser, name string, size, offset int64) io.Reader {
+	l.gate.mu.Lock()
+	defer l.gate.mu.Unlock()
+	l.name = name
+	if err := validateBaseName(name); err != nil {
+		l.initialErr = err
+		return l
+	}
+	if size > voxMaxFileBytes {
+		l.initialErr = errors.New("file exceeds 2 GiB receive limit")
+		return l
+	}
+	if !l.gate.enabled || l.generation != l.gate.generation {
+		l.initialErr = errVoxReceivingOff
+		return l
+	}
+	if offset < 0 || offset > voxMaxFileBytes || size > voxMaxFileBytes-offset {
+		l.initialErr = errors.New("resumed file exceeds 2 GiB receive limit")
+		return l
+	}
+	if h := voxHooks.Load(); h != nil && h.Begin != nil {
+		l.id, l.initialErr = h.Begin(l.peerID, name, size, offset)
+	}
+	return l
+}
+func (l *voxLease) Read(p []byte) (int, error) {
+	if l.initialErr != nil {
+		return 0, l.initialErr
+	}
+	if err := l.ctx.Err(); err != nil {
+		return 0, err
+	}
+	if l.received-l.checkedAt >= 1<<20 || l.checkedAt == 0 {
+		if h := voxHooks.Load(); h != nil && h.CheckQuota != nil {
+			if err := h.CheckQuota(); err != nil {
+				return 0, err
+			}
+		}
+		l.checkedAt = l.received + 1
+	}
+	n, err := l.body.Read(p)
+	l.received += int64(n)
+	if l.received > voxMaxFileBytes {
+		return 0, errors.New("file exceeds 2 GiB receive limit")
+	}
+	if h := voxHooks.Load(); h != nil && h.Progress != nil {
+		h.Progress(l.id, l.received)
+	}
+	return n, err
+}
+func (l *voxLease) VoxFinalize(rename func() (string, error), size int64) (string, error) {
+	l.gate.mu.Lock()
+	defer l.gate.mu.Unlock()
+	if l.initialErr != nil {
+		return "", l.initialErr
+	}
+	if !l.gate.enabled || l.generation != l.gate.generation || l.ctx.Err() != nil {
+		return "", errVoxReceivingOff
+	}
+	path, err := rename()
+	if err != nil {
+		return "", err
+	}
+	if h := voxHooks.Load(); h != nil && h.Complete != nil {
+		if err = h.Complete(l.id, l.peerID, l.name, path, size); err != nil {
+			return "", err
+		}
+	}
+	l.completed = true
+	return path, nil
+}
+func (l *voxLease) Close() {
+	l.cancel()
+	l.gate.mu.Lock()
+	delete(l.gate.active, l)
+	done := l.completed
+	l.gate.mu.Unlock()
+	if l.id != "" && !done {
+		if h := voxHooks.Load(); h != nil && h.Failed != nil {
+			h.Failed(l.id, errors.New("incoming transfer interrupted"))
+		}
+	}
+}
+func serveVoxReceiveControl(h *localapi.Handler, w http.ResponseWriter, r *http.Request) {
+	if !h.PermitWrite || r.Method != http.MethodPost {
+		http.Error(w, "denied", http.StatusForbidden)
+		return
+	}
+	ext, ok := ipnlocal.GetExt[*Extension](h.LocalBackend())
+	if !ok {
+		http.Error(w, "Taildrop unavailable", 500)
+		return
+	}
+	enabled := r.URL.Query().Get("enabled") == "true"
+	voxGateFor(ext).set(enabled)
+	w.WriteHeader(http.StatusNoContent)
+}

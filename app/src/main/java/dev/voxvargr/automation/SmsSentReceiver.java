@@ -12,11 +12,6 @@ public final class SmsSentReceiver extends BroadcastReceiver {
 
     @Override
     public void onReceive(Context context, Intent intent) {
-        if (intent == null || !ACTION_SMS_SENT.equals(intent.getAction())) {
-            return;
-        }
-        String batchId = intent.getStringExtra(EXTRA_BATCH_ID);
-        int partIndex = intent.getIntExtra(EXTRA_PART_INDEX, -1);
-        WorkPhoneForwarder.onSmsPartSent(context, batchId, partIndex, getResultCode());
+        // Late carrier callbacks cannot mutate or replay the preserved retired archive.
     }
 }

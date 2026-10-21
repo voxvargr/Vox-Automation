@@ -49,7 +49,7 @@ final class SettingsTransfer {
     static final String TRANSFER_DIRECTORY = "transfer";
 
     private static final String FORMAT = "dev.voxvargr.automation.settings";
-    private static final int SCHEMA_VERSION = 3;
+    private static final int SCHEMA_VERSION = 4;
     private static final int BUFFER_SIZE = 64 * 1024;
     private static final int MAX_BACKUP_BYTES = 2 * 1024 * 1024;
     private static final int MAX_PLACES = 100;
@@ -220,6 +220,7 @@ final class SettingsTransfer {
         try {
             String raw = readUtf8Limited(appContext, uri);
             ValidatedBackup backup = validateBackup(new JSONObject(raw));
+            Forwarding.get(appContext).archiveBeforeImport();
             SharedPreferences preferences = AutomationPrefs.get(appContext);
             List<Place> previousPlaces = PlaceStore.load(appContext);
 
@@ -258,13 +259,39 @@ final class SettingsTransfer {
             editor.remove(AutomationPrefs.WORK_FORWARD_LAST_STATUS);
             editor.putBoolean(AutomationPrefs.ENABLED_DEVICE_REDMAGIC, false);
             editor.putBoolean(ENABLED_DEVICE_WORK_PHONE, false);
+            editor.putBoolean(Forwarding.ENABLED, false);
+            editor.putBoolean("vox_taildrop_receive", false);
+            JSONObject forwarding = backup.forwarding;
+            if (forwarding != null) {
+                editor.putStringSet(Forwarding.PACKAGES,
+                        validateNotificationPackages(forwarding.getJSONArray("packages")));
+                editor.putInt(Forwarding.ALLOW_START, forwarding.getInt("start"));
+                editor.putInt(Forwarding.ALLOW_END, forwarding.getInt("end"));
+                Set<String> scheduleDays = new HashSet<>();
+                JSONArray days = forwarding.getJSONArray("days");
+                for (int index = 0; index < days.length(); index++) scheduleDays.add(days.getString(index));
+                editor.putStringSet(Forwarding.DAYS, scheduleDays);
+                editor.putBoolean(Forwarding.RULE_ENABLED, forwarding.getBoolean("enabled"));
+                editor.putBoolean(Forwarding.FINISH_OUTSIDE, forwarding.getBoolean("finishOutside"));
+                editor.putString(Forwarding.APP_RULES, forwarding.getJSONObject("appRules").toString());
+                editor.putString("vox_forward_include", forwarding.getString("include"));
+                editor.putString("vox_forward_exclude", forwarding.getString("exclude"));
+                editor.putString(Forwarding.ZONE, forwarding.getString("timezone"));
+            } else {
+                editor.putStringSet(Forwarding.PACKAGES, new HashSet<>(backup.notificationPackages));
+                editor.putBoolean(Forwarding.RULE_ENABLED, false);
+                editor.putInt(Forwarding.ALLOW_START, -1).putInt(Forwarding.ALLOW_END, -1);
+                editor.putStringSet(Forwarding.DAYS, Collections.emptySet());
+                editor.putString(Forwarding.APP_RULES, "{}");
+            }
             if (!WorkPhoneForwarder.commitSettingsImport(editor)) {
                 return ImportResult.failure("Settings could not be saved");
             }
 
             unregisterOldPlaceAlerts(appContext, previousPlaces);
+            Forwarding.get(appContext).onSettingsChanged("settings imported");
             return ImportResult.success(backup.places.size());
-        } catch (IOException | JSONException | IllegalArgumentException | SecurityException e) {
+        } catch (Exception e) {
             return ImportResult.failure("Settings could not be imported: " + safeMessage(e));
         }
     }
@@ -321,6 +348,20 @@ final class SettingsTransfer {
         root.put("source", source);
         root.put("preferences", portable);
         root.put("places", places);
+        JSONObject forwarding = new JSONObject()
+                .put("packages", new JSONArray(new ArrayList<>(preferences.getStringSet(
+                        Forwarding.PACKAGES, Collections.emptySet()))))
+                .put("start", preferences.getInt(Forwarding.ALLOW_START, -1))
+                .put("end", preferences.getInt(Forwarding.ALLOW_END, -1))
+                .put("days", new JSONArray(new ArrayList<>(preferences.getStringSet(
+                        Forwarding.DAYS, Collections.emptySet()))))
+                .put("enabled", preferences.getBoolean(Forwarding.RULE_ENABLED, false))
+                .put("finishOutside", preferences.getBoolean(Forwarding.FINISH_OUTSIDE, false))
+                .put("include", preferences.getString("vox_forward_include", ""))
+                .put("exclude", preferences.getString("vox_forward_exclude", ""))
+                .put("timezone", preferences.getString(Forwarding.ZONE, ""))
+                .put("appRules", new JSONObject(preferences.getString(Forwarding.APP_RULES, "{}")));
+        root.put("notificationForwarding", forwarding);
         return root;
     }
 
@@ -375,8 +416,43 @@ final class SettingsTransfer {
         Set<String> notificationPackages = validateNotificationPackages(
                 requiredArray(portable, WORK_FORWARD_NOTIFICATION_PACKAGES));
         List<Place> places = validatePlaces(requiredArray(root, "places"));
+        JSONObject forwarding = schemaVersion >= 4 ? requiredObject(root, "notificationForwarding") : null;
+        if (forwarding != null) {
+            validateNotificationPackages(requiredArray(forwarding, "packages"));
+            requiredInteger(forwarding, "start", -1, 1439);
+            requiredInteger(forwarding, "end", -1, 1439);
+            requiredBoolean(forwarding, "enabled");
+            requiredBoolean(forwarding, "finishOutside");
+            requiredString(forwarding, "include", 256);
+            requiredString(forwarding, "exclude", 256);
+            requiredString(forwarding, "timezone", 100);
+            validateScheduleDays(requiredArray(forwarding, "days"));
+            JSONObject appRules = requiredObject(forwarding, "appRules");
+            if (appRules.length() > MAX_NOTIFICATION_PACKAGES) throw new IllegalArgumentException("Too many app rules");
+            java.util.Iterator<String> keys = appRules.keys();
+            while (keys.hasNext()) {
+                String key = keys.next();
+                if (!validPackageName(key)) throw new IllegalArgumentException("Invalid rule app");
+                JSONObject rule = requiredObject(appRules, key);
+                requiredInteger(rule, "start", 0, 1439);
+                requiredInteger(rule, "end", 0, 1439);
+                requiredBoolean(rule, "enabled");
+                requiredBoolean(rule, "finishOutside");
+                requiredString(rule, "include", 256);
+                requiredString(rule, "exclude", 256);
+                validateScheduleDays(requiredArray(rule, "days"));
+            }
+        }
         return new ValidatedBackup(booleans, integers, strings,
-                notificationPackages, places);
+                notificationPackages, places, forwarding);
+    }
+
+    private static void validateScheduleDays(JSONArray days) throws JSONException {
+        if (days.length() > 7) throw new IllegalArgumentException("Too many weekdays");
+        for (int index = 0; index < days.length(); index++) {
+            String day = days.getString(index);
+            if (!day.matches("[1-7]")) throw new IllegalArgumentException("Invalid weekday");
+        }
     }
 
     private static Set<String> validateNotificationPackages(JSONArray array) throws JSONException {
@@ -803,15 +879,17 @@ final class SettingsTransfer {
         final Map<String, String> strings;
         final Set<String> notificationPackages;
         final List<Place> places;
+        final JSONObject forwarding;
 
         ValidatedBackup(Map<String, Boolean> booleans, Map<String, Integer> integers,
                         Map<String, String> strings, Set<String> notificationPackages,
-                        List<Place> places) {
+                        List<Place> places, JSONObject forwarding) {
             this.booleans = booleans;
             this.integers = integers;
             this.strings = strings;
             this.notificationPackages = notificationPackages;
             this.places = places;
+            this.forwarding = forwarding;
         }
     }
 

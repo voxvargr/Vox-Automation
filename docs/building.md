@@ -7,7 +7,10 @@ on both phones; each phone keeps its own preferences and permissions.
 ## Requirements
 
 - JDK 21 (Android Studio's bundled JBR works).
-- Android SDK platform 36 and build tools 36.0.0.
+- Android SDK platform 36, build tools 36.0.0, and NDK 28.2.13676358.
+- Pinned Go 1.27.3 and gomobile dependencies; the Windows native build script downloads
+  and verifies its isolated Go toolchain under ignored `.tools/`.
+- Network access for first-time Go/Gradle dependency downloads.
 - Python 3 and a POSIX shell for the pump regression tests. Git for Windows
   supplies the shell on Windows.
 - The Gradle wrapper is included; no separate Gradle installation is needed.
@@ -68,6 +71,12 @@ python3 tests/test_idle_pump_repair.py
 python3 tests/test_cooling_service_host.py
 ```
 
+The `preBuild` task builds the real embedded transport from pinned source before
+compiling the app. It never substitutes a mock or silently uses an unrelated AAR.
+See [native build and patch details](../native/README.md). The native API 26 AAR is
+lazily loaded only on supported Android versions; the app's minimum remains 23.
+The universal APK includes armeabi-v7a, arm64-v8a, x86, and x86_64 libraries.
+
 The installable output is `app/build/outputs/apk/debug/app-debug.apk`. Verify its
 signature with the SDK's `apksigner verify --verbose --print-certs`, check the
 certificate against the fingerprint above, and install it as an update. Updating
@@ -85,3 +94,17 @@ Distribute the verified APK through the existing Proton Drive location.
 Settings exports contain private phone and location information. Keep them in
 private backups, separate from GitHub source and release attachments. A host build
 or passing test suite does not verify live SMS delivery or RedMagic hardware.
+
+## Embedded transport checks
+
+Run the native script with `-TestOnly` to execute its host tests without packaging
+the AAR. Normal builds also verify patched upstream Taildrop tests, dependency notices,
+and 16 KB ELF alignment. Check the final APK with `zipalign -c -P 16 -v 4` and
+`apksigner verify --verbose --print-certs`. Android instrumentation tests use an
+isolated emulator; never run destructive migration fixtures against a user's phone.
+A passing host test or 4 KB emulator does not prove execution on a 16 KB Android image,
+stock-client interoperability, phone firmware background behavior, or overnight Doze.
+
+The implementation's verification record distinguishes those checks from actual
+hardware/tailnet testing. Do not upload native state, settings exports, source URIs,
+notification contents, pairing credentials, or private staging to GitHub.

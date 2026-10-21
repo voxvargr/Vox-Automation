@@ -2,7 +2,20 @@
 
 Purpose-built Android replacement for the user's remaining MacroDroid automations.
 
-## Unified Phone Build (0.2.2)
+## Embedded forwarding and Taildrop (0.3.0)
+
+One APK now supports notification Sender/Receiver roles, independently controlled
+Taildrop receiving, and explicit file sending from Android Share or the in-app picker.
+An embedded userspace Tailscale node carries these features without taking Android's
+VPN slot or requiring the standalone Tailscale app. Existing SMS forwarding is retired.
+
+Start with the [notification setup and migration guide](docs/embedded-forwarding.md)
+and [Taildrop guide](docs/taildrop.md). Both background switches start Off after upgrade.
+Networking requires Android 8+; unrelated features retain Android 6+ support.
+See [0.3.0 verification](docs/verification-0.3.0.md) for the signed artifact, test results,
+and remaining phone/production-tailnet checks.
+
+## Previous unified phone build (0.2.2)
 
 One app contains the OnePlus Work Phone controls, the RedMagic idle-pump repair,
 cooling-icon recovery, battery-reminder suppression, and settings sharing/import.
@@ -51,8 +64,8 @@ Private settings exports and local recovery archives are not part of the source.
 - Boot repair for selected accessibility services, animation scales, optional Aneko pet service, and Lawnchair home selection.
 - Multiple saved Home and Work places, configured in-app from the phone's current location.
 - Separate collapsible RedMagic and Work Phone device-role sections.
-- Optional Work Phone SMS alerts for missed calls, incoming carrier SMS, best-effort Google
-  Messages RCS, selected apps, and low battery.
+- Private, paired notification forwarding from explicitly selected apps.
+- Independent standard Taildrop receiving and manual single/multiple-file sending.
 - A portable app-and-settings share flow for moving saved places and configuration to another phone.
 
 ## Setup
@@ -60,36 +73,18 @@ Private settings exports and local recovery archives are not part of the source.
 1. Install `app/build/outputs/apk/debug/app-debug.apk`.
 2. Open Vox Automation.
 3. Grant Android permissions from the app.
-4. Grant root to package `dev.voxvargr.automation` in KernelSU/Magisk/APatch.
+4. Grant root only for the hardware/system automation features you enable. Notification forwarding and Taildrop do not need root.
 5. Add one or more Home and Work places from the app while standing at those places.
 6. Use `Check root` to verify the app sees `uid=0(root)`.
 7. Enable `Aneko pet` only if you want the on-screen pet started during boot repair.
 
-## Work Phone Alerts
+## Notification forwarding and files
 
-Work Phone mode is off by default. When enabled, each alert source remains independent:
-
-- missed calls are recognized from the dialer's missed-call notification;
-- carrier SMS messages can be relayed directly;
-- incoming Google Messages RCS can be included on a best-effort basis, but only while Google
-  Messages is installed, enabled, and set as the phone's default texting app;
-- app notifications are sent only for apps explicitly selected in the app picker;
-- battery updates are sent below the chosen threshold while away from saved Work places.
-
-The optional `Do not forward` rule combines its selected days, time range, and location. For
-example, Weekdays + 08:00-17:00 + Work suppresses alerts only during those hours while the phone
-is at a saved Work place. Overnight ranges are supported. The existing `Home / night / work quiet
-profiles` switch remains separate and can still quiet the phone at Home during the normal night
-schedule.
-
-Forwarded items are SMS alerts, not carrier-level call diversion. Sending requires SMS permission,
-a carrier plan, and a usable default SMS SIM; multipart messages can incur multiple-message charges.
-Notification and missed-call alerts also require notification access. RCS inclusion uses Google
-Messages notification previews because Android does not expose incoming RCS through the carrier-SMS
-receiver. It can miss a message or omit its text when Google Messages does not post a usable preview,
-and the forwarded copy is sent as carrier SMS rather than RCS. Receive-SMS permission is also required
-so carrier SMS can be distinguished and kept under its separate source toggle. Google Messages has its own dedicated
-toggle and does not need to be selected in the general notification-app picker.
+See the [setup guide](docs/embedded-forwarding.md) for a Red Magic Sender and Pixel Fold
+Receiver example, pairing, source-app rules, schedules, migration, and diagnostics. Roles
+are generic and are never inferred from phone model. The [Taildrop guide](docs/taildrop.md)
+covers ordinary Tailscale recipients, independent receiving, Android Share, and storage
+recovery. Notification pairing is not required for Taildrop.
 
 ## Move to Another Phone
 

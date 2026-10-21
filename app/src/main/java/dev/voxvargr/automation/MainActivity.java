@@ -81,18 +81,20 @@ public final class MainActivity extends Activity {
             "work"
     };
 
+    private ForwardPanel forwardPanel;
+    private final Runnable forwardRefresh = new Runnable() {
+        @Override public void run() {
+            if (forwardPanel != null) forwardPanel.refresh();
+            uiHandler.postDelayed(this, 2000L);
+        }
+    };
     private LinearLayout root;
     private LinearLayout placesRoot;
     private LinearLayout redMagicContent;
-    private LinearLayout workPhoneContent;
     private TextView redMagicHeaderText;
-    private TextView workPhoneHeaderText;
     private TextView statusText;
     private EditText radiusInput;
-    private EditText workPhoneDestinationInput;
-    private EditText workPhoneBatteryThresholdInput;
     private Switch redMagicDeviceSwitch;
-    private Switch workPhoneDeviceSwitch;
     private Switch redMagicCoolingSwitch;
     private Switch hideCoolingIconsSwitch;
     private Switch idlePumpSwitch;
@@ -100,18 +102,11 @@ public final class MainActivity extends Activity {
     private Switch blockBatteryDrainRemindersSwitch;
     private Switch dashcamModeSwitch;
     private Switch vpnPrivateDnsSwitch;
-    private Switch googleMessagesRcsSwitch;
-    private TextView googleMessagesRcsNote;
     private Button coolingBoostButton;
     private Button notificationAccessButton;
     private Button testCallLightsButton;
     private Button testNotificationLightsButton;
     private Button testBreatheLightsButton;
-    private Button workRuleStartButton;
-    private Button workRuleEndButton;
-    private Button chooseNotificationAppsButton;
-    private Spinner workRuleDaySpinner;
-    private Spinner workRuleLocationSpinner;
     private boolean updatingSwitches;
     private long coolingBoostBlockedUntilMs;
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
@@ -154,6 +149,8 @@ public final class MainActivity extends Activity {
             );
         }
         buildUi();
+        String eventId = getIntent().getStringExtra("vox_forward_event_id");
+        if (eventId != null) forwardPanel.openRecord(eventId);
         engine.ensureRuntime(this, "app launch");
         runSilent(() -> engine.ensureSelfSurvivalSettings(this, "app launch"));
         refresh();
@@ -162,7 +159,10 @@ public final class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        ForwardRuntime.get(this).reconcile();
         refresh();
+        uiHandler.removeCallbacks(forwardRefresh);
+        uiHandler.post(forwardRefresh);
         RedMagicNotificationListener.refreshBatteryWarningBlocking();
         coolingBoostUiRunning = true;
         uiHandler.removeCallbacks(coolingBoostUiRunnable);
@@ -171,6 +171,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
+        uiHandler.removeCallbacks(forwardRefresh);
         coolingBoostUiRunning = false;
         uiHandler.removeCallbacks(coolingBoostUiRunnable);
         uiHandler.removeCallbacks(cancelCoolingBoostRunnable);
@@ -180,6 +181,13 @@ public final class MainActivity extends Activity {
             coolingBoostButton.setPressed(false);
         }
         super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        uiHandler.removeCallbacks(forwardRefresh);
+        if (forwardPanel != null) forwardPanel.destroy();
+        super.onDestroy();
     }
 
     @Override
@@ -238,7 +246,8 @@ public final class MainActivity extends Activity {
         root.addView(toggles);
 
         root.addView(redMagicPanel());
-        root.addView(workPhonePanel());
+        forwardPanel = new ForwardPanel(this);
+        root.addView(forwardPanel.view());
 
         LinearLayout actions = panel();
         actions.addView(button("Grant permissions", v -> requestNeededPermissions()));
@@ -350,184 +359,6 @@ public final class MainActivity extends Activity {
         return panel;
     }
 
-    private LinearLayout workPhonePanel() {
-        ensureWorkPhoneRuleDefaults();
-        SharedPreferences prefs = AutomationPrefs.get(this);
-        LinearLayout panel = panel();
-
-        workPhoneHeaderText = text("", 18, "#F4F7F8", true);
-        workPhoneHeaderText.setOnClickListener(v -> {
-            if (!prefs.getBoolean(AutomationPrefs.ENABLED_DEVICE_WORK_PHONE, false)) {
-                return;
-            }
-            boolean expanded = !prefs.getBoolean(
-                    AutomationPrefs.WORK_PHONE_SECTION_EXPANDED,
-                    true
-            );
-            prefs.edit()
-                    .putBoolean(AutomationPrefs.WORK_PHONE_SECTION_EXPANDED, expanded)
-                    .apply();
-            refresh();
-        });
-        workPhoneDeviceSwitch = workPhoneDeviceSwitchRow();
-        panel.addView(deviceHeader(workPhoneHeaderText, workPhoneDeviceSwitch));
-
-        workPhoneContent = new LinearLayout(this);
-        workPhoneContent.setOrientation(LinearLayout.VERTICAL);
-
-        TextView destinationLabel = text("Forward alerts to", 14, "#BAC4CC", false);
-        destinationLabel.setPadding(0, dp(6), 0, dp(3));
-        workPhoneContent.addView(destinationLabel);
-        workPhoneDestinationInput = settingInput(
-                "Destination phone number",
-                android.text.InputType.TYPE_CLASS_PHONE
-        );
-        workPhoneDestinationInput.setText(prefs.getString(
-                AutomationPrefs.WORK_FORWARD_DESTINATION,
-                ""
-        ));
-        workPhoneContent.addView(workPhoneDestinationInput, matchWrap());
-
-        workPhoneContent.addView(switchRow(
-                "Forward missed-call alerts",
-                AutomationPrefs.WORK_FORWARD_MISSED_CALLS,
-                true
-        ));
-        workPhoneContent.addView(switchRow(
-                "Forward incoming carrier SMS",
-                AutomationPrefs.WORK_FORWARD_SMS,
-                true
-        ));
-        googleMessagesRcsSwitch = switchRow(
-                "Include Google Messages RCS (best effort)",
-                AutomationPrefs.WORK_FORWARD_GOOGLE_MESSAGES_RCS,
-                false
-        );
-        workPhoneContent.addView(googleMessagesRcsSwitch);
-        googleMessagesRcsNote = text("", 13, "#BAC4CC", false);
-        googleMessagesRcsNote.setPadding(0, 0, 0, dp(6));
-        workPhoneContent.addView(googleMessagesRcsNote);
-        updateGoogleMessagesRcsControl();
-        workPhoneContent.addView(switchRow(
-                "Forward selected app notifications",
-                AutomationPrefs.WORK_FORWARD_NOTIFICATIONS,
-                false
-        ));
-        chooseNotificationAppsButton = button(
-                "Choose notification apps",
-                v -> chooseNotificationApps()
-        );
-        workPhoneContent.addView(chooseNotificationAppsButton);
-        updateNotificationAppsButton();
-
-        workPhoneContent.addView(switchRow(
-                "Send battery updates",
-                AutomationPrefs.WORK_FORWARD_BATTERY,
-                true
-        ));
-        TextView batteryLabel = text("Send when battery is below (%)", 14, "#BAC4CC", false);
-        batteryLabel.setPadding(0, dp(6), 0, dp(3));
-        workPhoneContent.addView(batteryLabel);
-        workPhoneBatteryThresholdInput = settingInput(
-                "50",
-                android.text.InputType.TYPE_CLASS_NUMBER
-        );
-        workPhoneBatteryThresholdInput.setText(String.valueOf(prefs.getInt(
-                AutomationPrefs.WORK_FORWARD_BATTERY_THRESHOLD,
-                50
-        )));
-        workPhoneContent.addView(workPhoneBatteryThresholdInput, matchWrap());
-        workPhoneContent.addView(button("Save number & limit", v -> saveWorkPhoneBasics()));
-
-        workPhoneContent.addView(switchRow(
-                "Do not forward",
-                AutomationPrefs.WORK_FORWARD_RULE_ENABLED,
-                false
-        ));
-        LinearLayout timeRow = new LinearLayout(this);
-        timeRow.setOrientation(LinearLayout.HORIZONTAL);
-        workRuleStartButton = button("", v -> chooseWorkRuleTime(true));
-        workRuleEndButton = button("", v -> chooseWorkRuleTime(false));
-        timeRow.addView(workRuleStartButton, weight());
-        timeRow.addView(workRuleEndButton, weight());
-        workPhoneContent.addView(timeRow);
-        updateWorkRuleTimeButtons();
-
-        TextView dayLabel = text("Days", 14, "#BAC4CC", false);
-        dayLabel.setPadding(0, dp(7), 0, dp(2));
-        workPhoneContent.addView(dayLabel);
-        workRuleDaySpinner = settingSpinner(WORK_RULE_DAY_LABELS);
-        workRuleDaySpinner.setSelection(valueIndex(
-                WORK_RULE_DAY_VALUES,
-                prefs.getString(AutomationPrefs.WORK_FORWARD_RULE_DAY_MODE, "weekdays")
-        ));
-        workRuleDaySpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override
-            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-                prefs.edit().putString(
-                        AutomationPrefs.WORK_FORWARD_RULE_DAY_MODE,
-                        WORK_RULE_DAY_VALUES[position]
-                ).apply();
-            }
-
-            @Override
-            public void onNothingSelected(AdapterView<?> parent) {
-            }
-        });
-        workPhoneContent.addView(workRuleDaySpinner, matchWrap());
-
-        TextView locationLabel = text("Location", 14, "#BAC4CC", false);
-        locationLabel.setPadding(0, dp(7), 0, dp(2));
-        workPhoneContent.addView(locationLabel);
-        workRuleLocationSpinner = settingSpinner(WORK_RULE_LOCATION_LABELS);
-        workRuleLocationSpinner.setSelection(valueIndex(
-                WORK_RULE_LOCATION_VALUES,
-                prefs.getString(AutomationPrefs.WORK_FORWARD_RULE_LOCATION_MODE, "work")
-        ));
-        workRuleLocationSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override
-            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-                String selected = WORK_RULE_LOCATION_VALUES[position];
-                String previous = prefs.getString(
-                        AutomationPrefs.WORK_FORWARD_RULE_LOCATION_MODE,
-                        WorkPhonePolicy.DEFAULT_RULE_LOCATION_MODE
-                );
-                if (selected.equals(previous)) {
-                    return;
-                }
-                prefs.edit().putString(
-                        AutomationPrefs.WORK_FORWARD_RULE_LOCATION_MODE,
-                        selected
-                ).apply();
-                reconcileWorkPlaceTracking("work rule location changed");
-            }
-
-            @Override
-            public void onNothingSelected(AdapterView<?> parent) {
-            }
-        });
-        workPhoneContent.addView(workRuleLocationSpinner, matchWrap());
-
-        TextView quietProfileNote = text(
-                "Home + night quiet behavior stays under the standard quiet-profiles switch above.",
-                13,
-                "#BAC4CC",
-                false
-        );
-        quietProfileNote.setPadding(0, dp(9), 0, dp(5));
-        workPhoneContent.addView(quietProfileNote);
-
-        workPhoneContent.addView(button("Grant SMS permissions", v -> requestWorkPhonePermissions()));
-        workPhoneContent.addView(button("Notification access", v ->
-                startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))));
-        workPhoneContent.addView(button("Refresh work location", v ->
-                engine.startWorkLocationRefresh(this, "work phone settings")));
-        workPhoneContent.addView(button("Send test now", v -> sendWorkPhoneTest()));
-
-        panel.addView(workPhoneContent);
-        return panel;
-    }
-
     private Switch switchRow(String label, String key, boolean defaultValue) {
         Switch sw = new Switch(this);
         sw.setText(label);
@@ -605,38 +436,6 @@ public final class MainActivity extends Activity {
             } else {
                 disableRedMagicDevice();
             }
-        });
-        return sw;
-    }
-
-    private Switch workPhoneDeviceSwitchRow() {
-        Switch sw = new Switch(this);
-        sw.setText("");
-        sw.setContentDescription("Enable Work phone forwarding");
-        sw.setTextColor(color("#F4F7F8"));
-        sw.setTextSize(16);
-        sw.setPadding(dp(8), dp(4), 0, dp(4));
-        sw.setChecked(AutomationPrefs.get(this).getBoolean(
-                AutomationPrefs.ENABLED_DEVICE_WORK_PHONE,
-                false
-        ));
-        sw.setOnCheckedChangeListener((buttonView, isChecked) -> {
-            if (updatingSwitches) {
-                return;
-            }
-            SharedPreferences.Editor editor = AutomationPrefs.get(this).edit()
-                    .putBoolean(AutomationPrefs.ENABLED_DEVICE_WORK_PHONE, isChecked)
-                    .putBoolean(AutomationPrefs.WORK_PHONE_SECTION_EXPANDED, isChecked)
-                    .putBoolean(AutomationPrefs.WORK_FORWARD_PRESENCE_KNOWN, false)
-                    .remove(AutomationPrefs.WORK_FORWARD_PRESENCE_UPDATED_MS);
-            editor.apply();
-            if (isChecked) {
-                engine.ensureRuntime(this, "work phone enabled");
-                engine.startWorkLocationRefresh(this, "work phone enabled");
-            } else {
-                reconcilePlaceTracking("work phone disabled", false);
-            }
-            refresh();
         });
         return sw;
     }
@@ -771,7 +570,7 @@ public final class MainActivity extends Activity {
         boolean dashcamSwitching = prefs.getBoolean(AutomationPrefs.DASHCAM_MODE_SWITCHING, false);
         boolean cooling = prefs.getBoolean(AutomationPrefs.ENABLED_COOLING, true);
         boolean redMagic = RedMagicCoolingStatus.enabled(this);
-        boolean workPhone = prefs.getBoolean(AutomationPrefs.ENABLED_DEVICE_WORK_PHONE, false);
+        boolean workPhone = prefs.getBoolean(Forwarding.ENABLED, false);
         String lastLog = prefs.getString(AutomationPrefs.LAST_LOG, "");
         statusText.setText("Home " + yesNo(home)
                 + "  Work " + yesNo(work)
@@ -779,7 +578,7 @@ public final class MainActivity extends Activity {
                 + "  Auto " + yesNo(androidAuto)
                 + "  VPN " + yesNo(vpnActive)
                 + "  Dashcam " + yesNo(dashcamMode)
-                + "  Work phone " + yesNo(workPhone)
+                + "  Forwarding " + yesNo(workPhone)
                 + "\n" + lastLog);
         setSwitchChecked(vpnPrivateDnsSwitch, vpnPrivateDns);
         setSwitchChecked(dashcamModeSwitch, dashcamMode);
@@ -788,7 +587,7 @@ public final class MainActivity extends Activity {
             dashcamModeSwitch.setText(dashcamSwitching ? "Dashcam mode - switching" : "Dashcam mode");
         }
         updateRedMagicSection(cooling, redMagic);
-        updateWorkPhoneSection(workPhone);
+        if (forwardPanel != null) forwardPanel.refresh();
         refreshPlaces();
     }
 
@@ -839,113 +638,6 @@ public final class MainActivity extends Activity {
         updateButtonEnabled(testBreatheLightsButton, lightsActive);
     }
 
-    private void updateWorkPhoneSection(boolean workPhoneEnabled) {
-        boolean expanded = AutomationPrefs.get(this)
-                .getBoolean(AutomationPrefs.WORK_PHONE_SECTION_EXPANDED, true);
-        boolean contentVisible = workPhoneEnabled && expanded;
-        if (workPhoneHeaderText != null) {
-            workPhoneHeaderText.setText("Work phone forwarding " + (contentVisible ? "v" : ">"));
-            workPhoneHeaderText.setContentDescription(
-                    "Work phone forwarding, "
-                            + (workPhoneEnabled ? "enabled" : "disabled")
-                            + (contentVisible ? ", expanded" : ", collapsed")
-            );
-        }
-        if (workPhoneContent != null) {
-            workPhoneContent.setVisibility(contentVisible ? View.VISIBLE : View.GONE);
-        }
-        setSwitchChecked(workPhoneDeviceSwitch, workPhoneEnabled);
-        updateGoogleMessagesRcsControl();
-        updateWorkRuleTimeButtons();
-        updateNotificationAppsButton();
-    }
-
-    private void updateGoogleMessagesRcsControl() {
-        if (googleMessagesRcsSwitch == null || googleMessagesRcsNote == null) {
-            return;
-        }
-        SharedPreferences prefs = AutomationPrefs.get(this);
-        boolean requested = prefs.getBoolean(
-                AutomationPrefs.WORK_FORWARD_GOOGLE_MESSAGES_RCS,
-                false
-        );
-        boolean installed = googleMessagesInstalledAndEnabled();
-        boolean defaultSmsApp = installed && googleMessagesIsDefaultSmsApp();
-        boolean receiveSmsGranted = checkSelfPermission(Manifest.permission.RECEIVE_SMS)
-                == PackageManager.PERMISSION_GRANTED;
-        boolean sendSmsGranted = checkSelfPermission(Manifest.permission.SEND_SMS)
-                == PackageManager.PERMISSION_GRANTED;
-        boolean smsPermissionsGranted = receiveSmsGranted && sendSmsGranted;
-        boolean notificationAccessGranted = notificationListenerAccessGranted();
-        boolean available = installed
-                && defaultSmsApp
-                && smsPermissionsGranted
-                && notificationAccessGranted;
-
-        // A saved choice may migrate to a phone that is not ready yet. Show the effective state,
-        // but keep it visible and revocable until all prerequisites become available.
-        setSwitchChecked(googleMessagesRcsSwitch, requested);
-        updateDependentSwitch(googleMessagesRcsSwitch, available || requested);
-        if (available) {
-            googleMessagesRcsNote.setText(requested
-                    ? "Active for Google Messages notification previews. The forwarded copy is "
-                            + "carrier SMS; hidden preview text may be unavailable."
-                    : "Available because Google Messages is installed and is the default texting "
-                            + "app. Notification access is also required.");
-            googleMessagesRcsNote.setTextColor(color(requested ? "#A8D5BA" : "#BAC4CC"));
-        } else if (!installed) {
-            googleMessagesRcsNote.setText(requested
-                    ? "Inactive: Google Messages is not installed or enabled. The saved choice "
-                            + "will activate only after it is installed and set as default."
-                    : "Unavailable: install and enable Google Messages, then set it as the "
-                            + "default texting app.");
-            googleMessagesRcsNote.setTextColor(color("#D6A875"));
-        } else if (!defaultSmsApp) {
-            googleMessagesRcsNote.setText(requested
-                    ? "Inactive: Google Messages is not the default texting app. The saved choice "
-                            + "will activate only after it becomes the default."
-                    : "Unavailable: set Google Messages as the default texting app to enable "
-                            + "best-effort RCS forwarding.");
-            googleMessagesRcsNote.setTextColor(color("#D6A875"));
-        } else if (!smsPermissionsGranted) {
-            googleMessagesRcsNote.setText(requested
-                    ? "Inactive: receive- and send-SMS permissions are needed to distinguish "
-                            + "carrier SMS and send the forwarded copy. The saved choice will "
-                            + "activate after both permissions are granted."
-                    : "Unavailable: grant SMS permissions to separate carrier SMS from RCS and "
-                            + "send the forwarded copy.");
-            googleMessagesRcsNote.setTextColor(color("#D6A875"));
-        } else {
-            googleMessagesRcsNote.setText(requested
-                    ? "Inactive: notification access is required to read Google Messages "
-                            + "previews. The saved choice remains selected and can be turned off."
-                    : "Unavailable: grant notification access to enable best-effort Google "
-                            + "Messages RCS forwarding.");
-            googleMessagesRcsNote.setTextColor(color("#D6A875"));
-        }
-    }
-
-    @SuppressWarnings("deprecation")
-    private boolean googleMessagesInstalledAndEnabled() {
-        try {
-            ApplicationInfo info = getPackageManager().getApplicationInfo(
-                    GOOGLE_MESSAGES_PACKAGE,
-                    PackageManager.MATCH_DISABLED_COMPONENTS
-            );
-            return info.enabled;
-        } catch (PackageManager.NameNotFoundException | RuntimeException ignored) {
-            return false;
-        }
-    }
-
-    private boolean googleMessagesIsDefaultSmsApp() {
-        try {
-            return GOOGLE_MESSAGES_PACKAGE.equals(Telephony.Sms.getDefaultSmsPackage(this));
-        } catch (RuntimeException ignored) {
-            return false;
-        }
-    }
-
     private boolean notificationListenerAccessGranted() {
         try {
             String enabled = Settings.Secure.getString(
@@ -966,106 +658,6 @@ public final class MainActivity extends Activity {
         return false;
     }
 
-    private void ensureWorkPhoneRuleDefaults() {
-        SharedPreferences prefs = AutomationPrefs.get(this);
-        SharedPreferences.Editor editor = prefs.edit();
-        boolean changed = false;
-        if (!prefs.contains(AutomationPrefs.WORK_FORWARD_RULE_START_MINUTE)) {
-            editor.putInt(
-                    AutomationPrefs.WORK_FORWARD_RULE_START_MINUTE,
-                    DEFAULT_WORK_RULE_START_MINUTE
-            );
-            changed = true;
-        }
-        if (!prefs.contains(AutomationPrefs.WORK_FORWARD_RULE_END_MINUTE)) {
-            editor.putInt(
-                    AutomationPrefs.WORK_FORWARD_RULE_END_MINUTE,
-                    DEFAULT_WORK_RULE_END_MINUTE
-            );
-            changed = true;
-        }
-        if (!prefs.contains(AutomationPrefs.WORK_FORWARD_RULE_DAY_MODE)) {
-            editor.putString(AutomationPrefs.WORK_FORWARD_RULE_DAY_MODE, "weekdays");
-            changed = true;
-        }
-        if (!prefs.contains(AutomationPrefs.WORK_FORWARD_RULE_LOCATION_MODE)) {
-            editor.putString(AutomationPrefs.WORK_FORWARD_RULE_LOCATION_MODE, "work");
-            changed = true;
-        }
-        if (changed) {
-            editor.apply();
-        }
-    }
-
-    private void saveWorkPhoneBasics() {
-        String destination = workPhoneDestinationInput == null
-                ? ""
-                : workPhoneDestinationInput.getText().toString().trim();
-        int threshold = 50;
-        if (workPhoneBatteryThresholdInput != null) {
-            try {
-                threshold = Integer.parseInt(
-                        workPhoneBatteryThresholdInput.getText().toString().trim()
-                );
-            } catch (NumberFormatException ignored) {
-            }
-        }
-        threshold = Math.max(1, Math.min(100, threshold));
-        AutomationPrefs.get(this).edit()
-                .putString(AutomationPrefs.WORK_FORWARD_DESTINATION, destination)
-                .putInt(AutomationPrefs.WORK_FORWARD_BATTERY_THRESHOLD, threshold)
-                .apply();
-        if (workPhoneBatteryThresholdInput != null) {
-            workPhoneBatteryThresholdInput.setText(String.valueOf(threshold));
-        }
-        Toast.makeText(
-                this,
-                destination.length() == 0
-                        ? "Destination cleared; forwarding is paused"
-                        : "Work phone number and battery limit saved",
-                Toast.LENGTH_SHORT
-        ).show();
-    }
-
-    private void chooseWorkRuleTime(boolean start) {
-        SharedPreferences prefs = AutomationPrefs.get(this);
-        String key = start
-                ? AutomationPrefs.WORK_FORWARD_RULE_START_MINUTE
-                : AutomationPrefs.WORK_FORWARD_RULE_END_MINUTE;
-        int fallback = start ? DEFAULT_WORK_RULE_START_MINUTE : DEFAULT_WORK_RULE_END_MINUTE;
-        int minuteOfDay = prefs.getInt(key, fallback);
-        TimePickerDialog dialog = new TimePickerDialog(
-                this,
-                (view, hourOfDay, minute) -> {
-                    prefs.edit().putInt(key, hourOfDay * 60 + minute).apply();
-                    updateWorkRuleTimeButtons();
-                },
-                minuteOfDay / 60,
-                minuteOfDay % 60,
-                true
-        );
-        dialog.setTitle(start ? "Do not forward from" : "Resume forwarding at");
-        dialog.show();
-    }
-
-    private void updateWorkRuleTimeButtons() {
-        SharedPreferences prefs = AutomationPrefs.get(this);
-        int start = prefs.getInt(
-                AutomationPrefs.WORK_FORWARD_RULE_START_MINUTE,
-                DEFAULT_WORK_RULE_START_MINUTE
-        );
-        int end = prefs.getInt(
-                AutomationPrefs.WORK_FORWARD_RULE_END_MINUTE,
-                DEFAULT_WORK_RULE_END_MINUTE
-        );
-        if (workRuleStartButton != null) {
-            workRuleStartButton.setText("Start " + formatMinuteOfDay(start));
-        }
-        if (workRuleEndButton != null) {
-            workRuleEndButton.setText("End " + formatMinuteOfDay(end));
-        }
-    }
-
     private String formatMinuteOfDay(int minuteOfDay) {
         int normalized = Math.floorMod(minuteOfDay, 24 * 60);
         return String.format(Locale.US, "%02d:%02d", normalized / 60, normalized % 60);
@@ -1080,116 +672,6 @@ public final class MainActivity extends Activity {
         return 0;
     }
 
-    private void chooseNotificationApps() {
-        PackageManager packageManager = getPackageManager();
-        String defaultSmsPackage = Telephony.Sms.getDefaultSmsPackage(this);
-        Set<String> saved = AutomationPrefs.get(this).getStringSet(
-                AutomationPrefs.WORK_FORWARD_NOTIFICATION_PACKAGES,
-                null
-        );
-        HashSet<String> selected = saved == null
-                ? new HashSet<>()
-                : new HashSet<>(saved);
-        Intent launcherIntent = new Intent(Intent.ACTION_MAIN)
-                .addCategory(Intent.CATEGORY_LAUNCHER);
-        List<ResolveInfo> resolved = packageManager.queryIntentActivities(launcherIntent, 0);
-        ArrayList<NotificationAppChoice> choices = new ArrayList<>();
-        HashSet<String> seenPackages = new HashSet<>();
-        for (ResolveInfo info : resolved) {
-            if (info.activityInfo == null) {
-                continue;
-            }
-            String packageName = info.activityInfo.packageName;
-            if (packageName == null
-                    || packageName.equals(getPackageName())
-                    || packageName.equals(defaultSmsPackage)
-                    || !seenPackages.add(packageName)) {
-                continue;
-            }
-            CharSequence loadedLabel = info.loadLabel(packageManager);
-            String label = loadedLabel == null || loadedLabel.length() == 0
-                    ? packageName
-                    : loadedLabel.toString();
-            choices.add(new NotificationAppChoice(label, packageName));
-        }
-        // Keep imported choices even when the matching app has not been installed yet. The user
-        // can explicitly uncheck these placeholders; merely opening and saving the picker must
-        // not erase future-phone selections.
-        for (String packageName : selected) {
-            if (packageName == null
-                    || packageName.equals(getPackageName())
-                    || packageName.equals(defaultSmsPackage)
-                    || !seenPackages.add(packageName)) {
-                continue;
-            }
-            choices.add(new NotificationAppChoice(
-                    "Not installed or no launcher",
-                    packageName
-            ));
-        }
-        Collections.sort(choices, (first, second) -> {
-            int labelOrder = first.label.compareToIgnoreCase(second.label);
-            return labelOrder != 0
-                    ? labelOrder
-                    : first.packageName.compareTo(second.packageName);
-        });
-        if (choices.isEmpty()) {
-            Toast.makeText(this, "No launchable apps found", Toast.LENGTH_SHORT).show();
-            return;
-        }
-
-        String[] labels = new String[choices.size()];
-        boolean[] checked = new boolean[choices.size()];
-        for (int i = 0; i < choices.size(); i++) {
-            NotificationAppChoice choice = choices.get(i);
-            labels[i] = choice.label + "\n" + choice.packageName;
-            checked[i] = selected.contains(choice.packageName);
-        }
-
-        new AlertDialog.Builder(this)
-                .setTitle("Forward notifications from")
-                .setMultiChoiceItems(labels, checked,
-                        (dialog, which, isChecked) -> checked[which] = isChecked)
-                .setPositiveButton("Save", (dialog, which) -> {
-                    HashSet<String> updated = new HashSet<>();
-                    for (int i = 0; i < choices.size(); i++) {
-                        if (checked[i]) {
-                            updated.add(choices.get(i).packageName);
-                        }
-                    }
-                    AutomationPrefs.get(this).edit()
-                            .putStringSet(
-                                    AutomationPrefs.WORK_FORWARD_NOTIFICATION_PACKAGES,
-                                    updated
-                            )
-                            .apply();
-                    updateNotificationAppsButton();
-                    Toast.makeText(
-                            this,
-                            updated.size() + " notification apps selected",
-                            Toast.LENGTH_SHORT
-                    ).show();
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
-    }
-
-    private void updateNotificationAppsButton() {
-        if (chooseNotificationAppsButton == null) {
-            return;
-        }
-        Set<String> selected = AutomationPrefs.get(this).getStringSet(
-                AutomationPrefs.WORK_FORWARD_NOTIFICATION_PACKAGES,
-                null
-        );
-        int count = selected == null ? 0 : selected.size();
-        chooseNotificationAppsButton.setText(
-                count == 0
-                        ? "Choose notification apps (none selected)"
-                        : "Choose notification apps (" + count + " selected)"
-        );
-    }
-
     private void reconcileWorkPlaceTracking(String reason) {
         AutomationPrefs.get(this).edit()
                 .putBoolean(AutomationPrefs.WORK_FORWARD_PRESENCE_KNOWN, false)
@@ -1202,7 +684,7 @@ public final class MainActivity extends Activity {
         if (engine.placeTrackingNeeded(this)) {
             engine.registerPlaces(this);
             if (refreshWorkPresence && AutomationPrefs.get(this).getBoolean(
-                    AutomationPrefs.ENABLED_DEVICE_WORK_PHONE,
+                    Forwarding.ENABLED,
                     false
             )) {
                 engine.startWorkLocationRefresh(this, reason);
@@ -1210,17 +692,6 @@ public final class MainActivity extends Activity {
             return;
         }
         engine.unregisterPlaces(this, PlaceStore.load(this));
-    }
-
-    private void sendWorkPhoneTest() {
-        Toast.makeText(this, "Sending work phone test", Toast.LENGTH_SHORT).show();
-        new Thread(() -> {
-            WorkPhoneForwarder.SendResult result = WorkPhoneForwarder.sendTest(this);
-            runOnUiThread(() -> {
-                Toast.makeText(this, result.message, Toast.LENGTH_LONG).show();
-                refresh();
-            });
-        }, "vox-work-phone-test").start();
     }
 
     private void updateDependentSwitch(Switch sw, boolean enabled) {
@@ -1380,20 +851,6 @@ public final class MainActivity extends Activity {
             startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                     Uri.fromParts("package", getPackageName(), null)));
         }
-    }
-
-    private void requestWorkPhonePermissions() {
-        ArrayList<String> permissions = new ArrayList<>();
-        addMissing(permissions, Manifest.permission.RECEIVE_SMS);
-        addMissing(permissions, Manifest.permission.SEND_SMS);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            addMissing(permissions, Manifest.permission.POST_NOTIFICATIONS);
-        }
-        if (permissions.isEmpty()) {
-            Toast.makeText(this, "Work phone permissions already granted", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        requestPermissions(permissions.toArray(new String[0]), REQUEST_PERMISSIONS);
     }
 
     private void chooseWifiForPlace(Place place) {
@@ -1730,7 +1187,7 @@ public final class MainActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle("Import Vox Automation settings?")
                 .setMessage("This replaces the saved configuration and places on this phone. "
-                        + "RedMagic and Work phone device controls will remain disabled until "
+                        + "RedMagic controls, notification forwarding, and file receiving remain disabled until "
                         + "you enable them here.")
                 .setPositiveButton("Import", (dialog, which) -> importSettings(uri))
                 .setNegativeButton("Cancel", null)

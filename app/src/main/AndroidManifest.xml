@@ -1,4 +1,7 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- The API-26 bridge is lazily loaded only behind ForwardRuntime's SDK guard. -->
+    <uses-sdk tools:overrideLibrary="go.voxbridge.gojni" />
     <uses-feature
         android:name="android.hardware.bluetooth"
         android:required="false" />
@@ -28,9 +31,9 @@
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
-    <uses-permission android:name="android.permission.RECEIVE_SMS" />
+    <uses-permission android:name="android.permission.RUN_USER_INITIATED_JOBS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
-    <uses-permission android:name="android.permission.SEND_SMS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <queries>
@@ -48,7 +51,10 @@
     </queries>
 
     <application
+        android:name=".VoxApplication"
         android:allowBackup="false"
+        android:fullBackupContent="@xml/private_backup_rules"
+        android:dataExtractionRules="@xml/private_data_extraction_rules"
         android:icon="@drawable/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@drawable/ic_launcher"
@@ -65,6 +71,26 @@
         <activity
             android:name=".MapPickerActivity"
             android:exported="false" />
+        <activity android:name=".TaildropShareActivity" android:exported="true"
+            android:label="Vox — Send via Taildrop" android:launchMode="singleTop">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
+        <provider android:name=".ReceivedFileProvider" android:authorities="${applicationId}.received"
+            android:exported="false" android:grantUriPermissions="true" />
+        <service android:name=".ForwardConnectionService" android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-enabled private peer connection for notification mirroring and incoming Taildrop files" />
+        </service>
+        <service android:name=".TransferJobService" android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <service android:name=".TransferSendService" android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <provider
             android:name=".TransferFileProvider"
@@ -118,6 +144,9 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.USER_UNLOCKED" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
                 <action android:name="android.intent.action.ACTION_POWER_CONNECTED" />
                 <action android:name="android.intent.action.ACTION_POWER_DISCONNECTED" />
                 <action android:name="android.intent.action.BATTERY_LOW" />
@@ -148,14 +177,11 @@
         </receiver>
         <receiver
             android:name=".IncomingSmsReceiver"
-            android:exported="true"
-            android:permission="android.permission.BROADCAST_SMS">
-            <intent-filter>
-                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
-            </intent-filter>
-        </receiver>
+            android:enabled="false"
+            android:exported="false" />
         <receiver
             android:name=".SmsSentReceiver"
+            android:enabled="false"
             android:exported="false" />
     </application>
 </manifest>

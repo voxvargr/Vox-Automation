@@ -14,3 +14,8 @@ artifacts/unified-*/
 *.keystore
 *.jks
 *.voxsettings*.json
+.tools/
+native/build/
+native/upstream/
+native/.gopath/
+app/libs/*.aar

@@ -76,10 +76,8 @@ final class AutomationEngine {
         } else if (Intent.ACTION_POWER_CONNECTED.equals(action)
                 || Intent.ACTION_POWER_DISCONNECTED.equals(action)) {
             startCoolingIfEnabled(context);
-            WorkPhoneForwarder.checkBattery(context, currentBatteryPercent(context));
         } else if (Intent.ACTION_BATTERY_LOW.equals(action)
                 || Intent.ACTION_BATTERY_OKAY.equals(action)) {
-            WorkPhoneForwarder.checkBattery(context, currentBatteryPercent(context));
         } else if (ACTION_BOOT_REPAIR.equals(action)) {
             if (AutomationPrefs.enabled(context, AutomationPrefs.ENABLED_BOOT_REPAIR)) {
                 runBootRepair(context);
@@ -110,17 +108,12 @@ final class AutomationEngine {
         startCoolingIfEnabled(context);
         startRedMagicLightsIfEnabled(context);
         startVpnPrivateDnsIfEnabled(context);
-        if (AutomationPrefs.enabled(
-                context,
-                AutomationPrefs.ENABLED_DEVICE_WORK_PHONE,
-                false
-        ) && ("boot".equals(reason)
+        if (workPhonePresenceNeeded(context) && ("boot".equals(reason)
                 || "app launch".equals(reason)
                 || "package replaced".equals(reason)
                 || "health check".equals(reason))) {
             startWorkLocationRefresh(context, reason);
         }
-        WorkPhoneForwarder.checkBattery(context, currentBatteryPercent(context));
     }
 
     void reconcileRuntimeAfterSettingsImport(Context context) {
@@ -233,15 +226,13 @@ final class AutomationEngine {
     private boolean workPhonePresenceNeeded(Context context) {
         if (!AutomationPrefs.enabled(
                 context,
-                AutomationPrefs.ENABLED_DEVICE_WORK_PHONE,
+                Forwarding.ENABLED,
                 false
         )) {
             return false;
         }
         SharedPreferences prefs = AutomationPrefs.get(context);
-        if (prefs.getBoolean(AutomationPrefs.WORK_FORWARD_BATTERY, true)) {
-            return true;
-        }
+        if (!"sender".equals(prefs.getString(Forwarding.MODE, ""))) return false;
         return prefs.getBoolean(AutomationPrefs.WORK_FORWARD_RULE_ENABLED, false)
                 && "work".equals(prefs.getString(
                 AutomationPrefs.WORK_FORWARD_RULE_LOCATION_MODE,
@@ -297,7 +288,7 @@ final class AutomationEngine {
         if (changed && AutomationPrefs.enabled(context, AutomationPrefs.ENABLED_CONTEXT)) {
             applyContextProfiles(context, reason);
         }
-        WorkPhoneForwarder.onPresenceChanged(context, currentBatteryPercent(context));
+        Forwarding.get(context).reconsiderDelivery();
     }
 
     boolean refreshWifiState(Context context, String reason) {
@@ -323,7 +314,7 @@ final class AutomationEngine {
             applyContextProfiles(context, reason);
         }
         if (update.changed || update.matched) {
-            WorkPhoneForwarder.onPresenceChanged(context, currentBatteryPercent(context));
+            Forwarding.get(context).reconsiderDelivery();
         }
         return update.matched
                 && (!workPhonePresenceNeeded(context) || update.workPresenceResolved);
@@ -467,7 +458,7 @@ final class AutomationEngine {
         if (AutomationPrefs.enabled(context, AutomationPrefs.ENABLED_CONTEXT)) {
             applyContextProfiles(context, (entering ? "entering " : "leaving ") + kind);
         }
-        WorkPhoneForwarder.onPresenceChanged(context, currentBatteryPercent(context));
+        Forwarding.get(context).reconsiderDelivery();
     }
 
     private void handleAndroidAuto(Context context, boolean active) {

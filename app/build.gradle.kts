@@ -10,8 +10,9 @@ android {
         applicationId = "dev.voxvargr.automation"
         minSdk = 23
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.2.2"
+        versionCode = 5
+        versionName = "0.3.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     // Reuse the installed app's signing identity when building on another machine.
@@ -31,8 +32,30 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    sourceSets.getByName("main").assets.srcDir("../native/build/assets")
 }
 
 dependencies {
+    implementation(files("../native/build/voxnet.aar"))
     testImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
 }
+
+val buildEmbeddedTransport by tasks.registering(Exec::class) {
+    group = "build"
+    description = "Build the pinned embedded Tailscale bridge from source"
+    workingDir = rootProject.projectDir
+    inputs.files(rootProject.fileTree("native") {
+        exclude("build/**", "upstream/**", ".gopath/**")
+    })
+    outputs.file(rootProject.file("native/build/voxnet.aar"))
+    outputs.file(rootProject.file("native/build/versions.json"))
+    outputs.dir(rootProject.file("native/build/assets"))
+    if (System.getProperty("os.name").startsWith("Windows")) {
+        commandLine("powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "native/build.ps1")
+    } else {
+        commandLine("sh", "native/build.sh")
+    }
+}
+tasks.named("preBuild") { dependsOn(buildEmbeddedTransport) }

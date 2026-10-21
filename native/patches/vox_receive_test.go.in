@@ -1,0 +1,107 @@
+package taildrop
+
+import (
+	"io"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func TestVoxDefaultOffAndResumeBlocked(t *testing.T) {
+	g := &voxGate{active: make(map[*voxLease]bool)}
+	for _, method := range []string{"GET", "PUT"} {
+		r := httptest.NewRequest(method, "http://peer/v0/put/a", strings.NewReader("x"))
+		if _, err := g.begin("peer", r); err == nil {
+			t.Fatal("new gate accepted " + method)
+		}
+	}
+}
+func TestVoxDisableCancelsAndPreventsCompletion(t *testing.T) {
+	g := &voxGate{active: make(map[*voxLease]bool)}
+	g.set(true)
+	r := httptest.NewRequest("PUT", "http://peer/v0/put/a", strings.NewReader("abc"))
+	l, err := g.begin("peer", r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	l.Reader(io.NopCloser(strings.NewReader("abc")), "a", 3, 0)
+	g.set(false)
+	if l.ctx.Err() == nil {
+		t.Fatal("not canceled")
+	}
+	renamed := false
+	_, err = l.VoxFinalize(func() (string, error) { renamed = true; return "a", nil }, 3)
+	if err == nil || renamed {
+		t.Fatal("disabled upload finalized")
+	}
+	g.set(true)
+	_, err = l.VoxFinalize(func() (string, error) { renamed = true; return "a", nil }, 3)
+	if err == nil || renamed {
+		t.Fatal("old generation resurrected")
+	}
+}
+func TestVoxGateIsPerBackend(t *testing.T) {
+	a := &voxGate{active: make(map[*voxLease]bool)}
+	b := &voxGate{active: make(map[*voxLease]bool)}
+	a.set(true)
+	if _, err := a.begin("a", httptest.NewRequest("GET", "http://peer/v0/put/", nil)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.begin("b", httptest.NewRequest("GET", "http://peer/v0/put/", nil)); err == nil {
+		t.Fatal("other backend enabled")
+	}
+}
+func TestVoxShutdownReleasesBackendGate(t *testing.T) {
+	ext := new(Extension)
+	voxGateFor(ext).set(true)
+	voxShutdown(ext)
+	if _, ok := voxGates.Load(ext); ok {
+		t.Fatal("closed backend retained")
+	}
+	if voxGateFor(ext).enabled {
+		t.Fatal("replacement gate did not default Off")
+	}
+	voxShutdown(ext)
+}
+func TestVoxFreshUploadTruncatesAbandonedPartial(t *testing.T) {
+	ops, e := newFileOps(t.TempDir())
+	if e != nil {
+		t.Fatal(e)
+	}
+	w, _, e := ops.OpenWriter("fixture.partial", 0, 0600)
+	if e != nil {
+		t.Fatal(e)
+	}
+	io.WriteString(w, "old-long-partial")
+	w.Close()
+	w, _, e = ops.OpenWriter("fixture.partial", 0, 0600)
+	if e != nil {
+		t.Fatal(e)
+	}
+	io.WriteString(w, "x")
+	w.Close()
+	r, e := ops.OpenReader("fixture.partial")
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer r.Close()
+	b, e := io.ReadAll(r)
+	if e != nil || string(b) != "x" {
+		t.Fatalf("stale tail: %q %v", b, e)
+	}
+}
+func TestVoxAbortIsInstalledBeforeLeasePublication(t *testing.T) {
+	g := &voxGate{active: make(map[*voxLease]bool)}
+	g.set(true)
+	called := false
+	l, e := g.begin("peer", httptest.NewRequest("PUT", "http://peer/v0/put/fixture", strings.NewReader("x")), func() { called = true })
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer l.Close()
+	g.set(false)
+	if !called {
+		t.Fatal("Off missed stream abort")
+	}
+}
