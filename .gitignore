@@ -19,3 +19,25 @@ native/build/
 native/upstream/
 native/.gopath/
 app/libs/*.aar
+# Local credentials, private device exports, and runtime databases
+.env
+.env.*
+!.env.example
+*.keystore.*
+*.jks.*
+*.voxsettings-*.json
+*.voxsettings.json
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.hprof
+__pycache__/
+*.pyc
+# Private adb exports or native enrollment/state must stay local
+private-backups/
+phone-backups/
+# Raw Android private directories must never become portable source data
+no_backup/

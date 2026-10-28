@@ -1,0 +1,2 @@
+b5404037fdd3298e7bf183defd9d3f10f50595718fd1177cf7ae6cb2df3ba6a8  VoxAutomation-0.2.2.apk
+f7096ab1cdbc1a544ebb2e2241c7b342a7901bbd2f90624a461eaf0f29341adc  VoxAutomation-0.2.2-source.zip

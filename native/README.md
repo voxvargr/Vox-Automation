@@ -11,13 +11,20 @@ On Windows run `powershell -NoProfile -ExecutionPolicy Bypass -File native/build
 The script downloads the SHA-256-pinned Go 1.27.3 Windows archive into ignored
 `.tools`, authenticates Go modules through the checksum database, restores and
 applies the exact upstream adapter, runs native tests, and produces
-`native/build/voxnet.aar`. It uses installed Android Studio JBR, SDK, and NDK
-28.2.13676358. An existing Windows short SDK path avoids the old gomobile
-compiler-command whitespace problem. `-TestOnly` runs the host tests only.
+`native/build/voxnet.aar`. It respects explicit JAVA_HOME, ANDROID_HOME (or
+ANDROID_SDK_ROOT), and ANDROID_NDK_HOME; defaults use Android Studio JBR and the
+SDK under %LOCALAPPDATA%. NDK 28.2.13676358 remains required. Existing Windows
+short SDK/NDK paths avoid the old gomobile compiler-command whitespace problem;
+if 8.3 paths are unavailable, use SDK/NDK paths without spaces. TEMP and TMP are
+left to the caller. `-TestOnly` bootstraps and runs host tests without needing an
+Android SDK/JDK or packaging the AAR.
 
 Linux x86_64 uses `bash native/build.sh`, with JAVA_HOME and ANDROID_HOME set and
-the same installed NDK. The Linux script is provided for reproducibility; the
-validated build host is recorded in the task's final verification evidence.
+the same installed NDK. ANDROID_SDK_ROOT is a fallback when ANDROID_HOME is unset;
+an explicit ANDROID_NDK_HOME is honored and checked against the pinned version.
+Bash, curl, tar, and sha256sum are required. The Linux script is provided for
+reproducibility; Windows is the validated host. macOS and ARM build hosts are
+not supported by this pinned bootstrap.
 
 Pins: Tailscale v1.104.2; stock Go 1.27.3; x/mobile
 v0.0.0-20240806205939-81131f6468ab. The tools are installed within this module's
@@ -26,6 +33,10 @@ x/tools incompatible with Go 1.27. No `tailscale_go` tag is used with stock Go.
 Build API 26; arm64, arm, amd64, 386; external native linking with
 `-Wl,-z,max-page-size=16384`; `ts_omit_logtail` disables both remote uploader and
 its local buffering implementation. The generated AAR is excluded from Git.
+`go.mod` replaces tailscale.com with the
+generated `upstream/tailscale` directory, so run the bootstrap before raw Go
+commands on a fresh clone. Keep `go.mod`, `go.sum`, patch inputs, and tests in Git;
+rebuild the downloaded toolchains, upstream tree, AAR, assets, and versions.json.
 
 ## Bridge contract
 

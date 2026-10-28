@@ -1,0 +1,437 @@
+VOX AUTOMATION - CODEX PROJECT HANDOFF
+Prepared 2026-10-28 (America/Chicago)
+Repository: https://github.com/voxvargr/Vox-Automation.git
+Branch: main
+Baseline parent: 57c598e223d04d6b9e2f8b7a1ccd35c71492b761 (tailscale implemented)
+Canonical copy: VOX_AUTOMATION_CODEX_HANDOFF.txt in the repository root
+
+READ THIS FIRST / INCOMING CODEX PROMPT
+
+Take over the existing Vox Automation Android project from this updated clone.
+Read AGENTS.md, this TXT, README.md, docs/building.md, native/README.md and
+docs/verification-0.3.0.md. Inspect git status and actual source before editing.
+Preserve unrelated work, existing automations and settings migrations. The user
+prefers concise replies, FOSS, direct implementation and double-checking.
+
+This migration prepares source/context for another machine. It does not request
+feature implementation, phone reset, production enrollment or release publication.
+The user will push the prepared repo. No copied Codex chat/session is needed to
+maintain the current app: source, instructions and verification are in this clone.
+
+1. CURRENT APP AND PROJECT STATUS
+
+Package/namespace: dev.voxvargr.automation
+Version: 0.3.0, versionCode 5
+Java source/target: 17; build JDK: 21
+Android minSdk 23; compileSdk/targetSdk 36
+Embedded networking needs API26+ and is lazily loaded behind that guard.
+
+Implemented:
+- RedMagic unplugged temperature cooling, actual idle-pump state repair, vendor
+  cooling icons, LEDs, and targeted battery-reminder suppression.
+- Home/work/night/truck Bluetooth volume and screen timeout profiles, saved places,
+  boot repair, selected accessibility/system/home/pet configuration.
+- RedMagic and Work Phone sections; dashcam mode/widget and Android Auto state
+  preservation; VPN/Private DNS coordination with another Android VPN.
+- Private notification forwarding: selectable Sender/Receiver roles, explicit
+  source apps, schedules/rules, pairing, durable queues/receipts/history.
+- Standard Taildrop receive and manual single/multiple-file send from Android Share
+  or in-app picker. Receive Files has an independent switch; manual send works
+  with both persistent networking switches Off and in either role.
+- One shared embedded userspace Tailscale node per app installation. It does not
+  take Android's VPN slot or require standalone Tailscale/root for networking.
+- Versioned portable settings export/import plus sharing the untouched installed APK.
+
+Carrier SMS forwarding is retired. Legacy compatibility classes remain, but SMS
+receivers are disabled and SMS permissions removed. Do not add fallback SMS.
+Roles are generic; Red Magic Sender -> Pixel Fold Receiver is an example, not a
+hardcoded model rule. One APK supports all device roles.
+
+Adaptive-brightness weighting is pending, not integrated. See section 3.
+
+2. WHAT THIS MIGRATION PRESERVES / CHANGES
+
+The repo was clean at the start. Current app/native source, tests, patch inputs,
+Gradle wrapper and existing device research were already tracked.
+
+Added:
+- AGENTS.md and this detailed TXT for the next Codex agent.
+- docs/requirements/: full historical forwarding/Taildrop brief and latest full
+  adaptive-brightness brief, with provenance and implementation status.
+- docs/archive/: seven nonsecret historical recovery/build reports and utility
+  files copied from previously ignored recovery directories. Copies were checked
+  byte-for-byte by SHA256. Its README explains dates and source paths.
+- tools/export-handoff.ps1: copy this TXT to Windows Desktop and verify its hash.
+- Ignore protection for environment secrets, private settings, databases, keys and
+  local phone backups; LF checkout rules for shell/Python scripts and gradlew.
+
+Fresh-machine build fixes, without changing dependency pins or app behavior:
+- Gradle runs native/build.sh through Bash instead of sh (it uses Bash syntax).
+- Windows native bootstrap preserves caller JAVA_HOME, ANDROID_HOME (fallback
+  ANDROID_SDK_ROOT), ANDROID_NDK_HOME, TEMP and TMP. It no longer forces old-PC paths.
+- SDK/NDK overrides are validated against the pinned NDK. Paths with whitespace
+  use existing Windows 8.3 paths; otherwise a clear error requests a path without
+  spaces. No OS filesystem configuration is changed.
+- Windows -TestOnly needs no Android SDK/JDK; bootstrap still fetches Go/modules.
+- Linux honors SDK/NDK overrides; docs accurately state host limitations.
+
+Existing .analysis/, artifacts/redmagic/, drivers and tracked FFmpeg reference
+material remain intact. Original repo had 13,304 tracked files. Three FFmpeg
+executables are 97-99 MiB; none of those original tracked files exceeds 100 MiB.
+Cloning is therefore substantially larger than the app source. No history rewrite
+or removal of existing references was performed.
+
+3. PENDING ADAPTIVE BRIGHTNESS / OPTIONAL ARCHIVE NOT RECOVERED
+
+Full contract is preserved at:
+  docs/requirements/VOX_AUTO_BRIGHTNESS_CODEX_PROMPT.txt
+
+Optional companion:
+  vox_auto_brightness_handoff.zip,31,758 bytes, created 2026-10-28
+  https://chatgpt.com/library?file_id=libfile_17c16f9044c8819193777b3be10c3c36&account_id=personal
+
+Its transfer helper failed DNS resolution; archive text extraction returned no
+content and no browser fallback was available. The ZIP and its original Java
+engine/probe/tests were NOT imported or reconstructed. The full brief explicitly
+supports implementing its contracts without that optional starter. The current
+0.3.0 app builds from the repo without this archive. A completely self-contained
+copy of the original pending starter still requires recovering that ZIP.
+If recovered, inspect its paths/content and place it under
+extras/adaptive-brightness-starter/ until separately requested integration.
+The link requires the user's account. See docs/requirements/README.md.
+
+When implementation is actually requested:
+- Default disabled and neutral; preference weights -100..+100 with Dimmer / Neutral /
+  Brighter labels. A weight is not an exact output-brightness percentage.
+- Keep native Android adaptation and learning; finite root operations only.
+- No persistent helper, polling loop, second light-sensor controller, LSPosed,
+  accessibility workaround or overlay.
+- Probe actual firmware and each internal/foldable display. API presence and
+  starter host tests do not establish safe writes/restores.
+- Preserve full curve metadata, baseline override/default provenance and ownership;
+  handle Android replacing configurations; neutral/disable must release adjustment.
+Previously reported 14 starter engine groups are historical, not rerun here and
+not evidence of a complete Android backend.
+
+The forwarding/Taildrop brief in docs/requirements/ is historical requirements,
+not a command to redo completed work or proof all phone validation was completed.
+
+4. CLONE / OPEN ON THE NEW MACHINE
+
+Install Git, Python 3, JDK 21 and Android SDK tooling. Android Studio bundles a
+suitable JBR. Windows host tests also need Git for Windows' POSIX shell.
+No separate Gradle or global Go installation is required.
+
+Commands:
+  git clone https://github.com/voxvargr/Vox-Automation.git
+  cd Vox-Automation
+  git switch main
+  git pull --ff-only origin main
+  git status --short --branch
+
+Open this directory as the Codex workspace. Sign into Codex/GitHub normally.
+Do not copy account credentials, Codex sessions or old machine-specific paths.
+Let Android Studio create local.properties for the local SDK, or set ANDROID_HOME.
+
+5. PINNED TOOLCHAIN / HOST SUPPORT
+
+Validated host: Windows x86_64.
+Provided alternative: Linux x86_64; needs Bash,curl,tar,sha256sum,Python 3,JDK,SDK.
+Linux bootstrap still needs its own host validation. macOS and ARM hosts are NOT
+supported by this pinned bootstrap without adaptation.
+
+Pins:
+  Gradle wrapper 9.4.1; Android Gradle Plugin 9.2.0
+  JDK 21 (old-PC JBR 21.0.10); Java source/target 17
+  Android platform 36; SDK Build Tools 36.0.0; NDK 28.2.13676358
+  Stock Go 1.27.3; Tailscale v1.104.2
+  golang.org/x/mobile v0.0.0-20240806205939-81131f6468ab
+  Native min API 26; ABIs arm64-v8a,armeabi-v7a,x86,x86_64
+
+Install exact SDK packages through SDK Manager or command-line SDK tools and
+accept licenses normally. First build needs network for Gradle,Go and module
+downloads. Windows bootstrap downloads and SHA256-verifies isolated Go in .tools/.
+
+native/go.mod replaces tailscale.com with generated native/upstream/tailscale.
+Run bootstrap before raw Go commands on a fresh clone; do not remove this replace
+to work around missing generated source.
+
+Gradle preBuild runs the real native build: restores pinned upstream adapter
+inputs, applies patches, runs native tests, packages all four ABIs, collects
+licenses and verifies ELF alignment. Generated outputs stay ignored:
+  native/build/voxnet.aar
+  native/build/versions.json
+  native/build/assets/open-source-notices.txt
+Do not replace this with a stub or unrelated prebuilt AAR.
+
+6. WINDOWS BUILD / TEST / ARTIFACT VERIFICATION
+
+PowerShell from the clone, adjusting paths to this machine:
+
+  $env:JAVA_HOME='C:\Program Files\Android\Android Studio\jbr'
+  $env:ANDROID_HOME="$env:LOCALAPPDATA\Android\Sdk"
+  $env:TEMP=Join-Path (Get-Location).Path 'build\local-temp'
+  $env:TMP=$env:TEMP
+  New-Item -ItemType Directory -Force -Path $env:TEMP | Out-Null
+  .\gradlew.bat clean :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+  python tests/test_idle_pump_repair.py
+  python tests/test_cooling_service_host.py
+
+Native host-only bootstrap/test:
+  powershell -NoProfile -ExecutionPolicy Bypass -File native/build.ps1 -TestOnly
+
+If local.properties exists, update sdk.dir for this machine. Explicit SDK/NDK
+overrides are honored. Pinned gomobile needs no-whitespace SDK/NDK paths or usable
+existing Windows 8.3 paths. Set ANDROID_HOME to a no-space SDK if necessary.
+Use a short writable TEMP/TMP if Java reports loopback/temp issues.
+
+Installable output: app/build/outputs/apk/debug/app-debug.apk
+Check final alignment/certificate using local SDK:
+  & "$env:ANDROID_HOME\build-tools\36.0.0\zipalign.exe" -c -P 16 -v 4 app/build/outputs/apk/debug/app-debug.apk
+  & "$env:ANDROID_HOME\build-tools\36.0.0\apksigner.bat" verify --verbose --print-certs app/build/outputs/apk/debug/app-debug.apk
+
+Instrumentation: use a separate disposable emulator with its exact serial:
+  $env:ANDROID_SERIAL='emulator-YOUR_TEST_PORT'
+  .\gradlew.bat :app:connectedDebugAndroidTest
+Never run destructive migration/storage fixtures against personal phones.
+
+No GitHub Actions build is configured; builds currently run locally. No permanent
+Windows Vox service or standalone Tailscale app is required to build the Android
+embedded node. Desktop Tailscale is only needed if that PC itself sends/receives.
+
+Linux x86_64: set JAVA_HOME/JDK 21,ANDROID_HOME and optional ANDROID_NDK_HOME, then:
+  ./gradlew clean :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+  python3 tests/test_idle_pump_repair.py
+  python3 tests/test_cooling_service_host.py
+Native entry point is bash native/build.sh. gradlew is tracked executable; LF
+attributes preserve scripts after Windows checkouts.
+
+7. SIGNING CHOICE / EXISTING PHONE DATA
+
+The user accepts new-machine keys. Without VOX_SIGNING_STORE_FILE, Android uses
+that machine's normal debug keystore. A DIFFERENT SIGNING KEY CANNOT UPDATE an
+existing old-key app with the same application ID in place.
+
+For in-place updates retaining all existing phone state, the separately kept
+original private key is documented in Proton Drive:
+  My apps/Vox Automation Build Backup/vox-automation.keystore
+Set VOX_SIGNING_STORE_FILE to its local absolute path if using that backup.
+Optional variables: VOX_SIGNING_STORE_PASSWORD,VOX_SIGNING_KEY_ALIAS,
+VOX_SIGNING_KEY_PASSWORD. See app/build.gradle.kts and docs/building.md.
+
+Original signing certificate SHA256:
+  30f2b9d78da9ceda52152550df4af164404f545d21bfca6a519825e5fbb1c739
+
+No private key,password value or token is included here. Do not automatically
+uninstall an existing app to work around a signature error. If asked for a fresh
+new-key install, first account for portable settings and nonportable state below.
+Moving the build project alone does not require changing existing phones.
+Increment versionCode for later distributed releases; this migration stays 0.3.0/5.
+
+8. SOURCE MAP
+
+Java root: app/src/main/java/dev/voxvargr/automation/
+- MainActivity,MapPickerActivity,PlaceStore,WifiFingerprint: programmatic UI,
+  saved Home/Work places and presence inputs.
+- AutomationEngine,AutomationReceiver,LocationRefreshService: profiles and
+  boot,power,Bluetooth,night and location transitions.
+- CoolingService,IdlePumpRepair,RedMagicCoolingStatus: hardware cooling, actual
+  idle-pump reconciliation, vendor status/icon recovery.
+- RedMagicLightsService,RedMagicLedController,RedMagicNotificationListener: LEDs
+  and notification/call integration.
+- RedMagicBatteryWarningBlocker: targeted firmware battery-reminder suppression.
+- DashcamModeController,DashcamModeWidgetProvider,AndroidAutoAccessSnapshot,
+  DashcamReminder: dashcam toggle/widget and Android Auto state preservation.
+- VpnPrivateDnsController,VpnPrivateDnsMonitorService: change DNS mode while
+  preserving the configured provider hostname.
+- ForwardCapture,ForwardRules,ForwardProtocol,ForwardNotifications,ForwardStore,
+  ForwardMigration,ForwardPanel,Forwarding: capture,rules,pairing,queues and UI.
+- ForwardRuntime,NativeTransport,ForwardConnectionService: node lifecycle/JNI.
+- FileTransfers,TransferRules,TaildropShareActivity,TransferJobService,
+  TransferSendService,ReceivedFileProvider: storage,history,review/send and access.
+- SettingsTransfer,TransferFileProvider: unchanged APK plus settings export/import.
+- SecureVault: Android Keystore-backed AES-GCM records.
+
+Native:
+  native/voxbridge/: bridge,platform/storage adapters,host integration tests
+  native/patches/: upstream Taildrop adapter templates/application and tests
+  native/build.ps1,.sh: toolchain/source/bootstrap/packaging
+  native/notices.py,verify_aar.py: notices and manifest/ABI/ELF validation
+  native/go.mod,go.sum: dependency inputs
+Tests:
+  app/src/test/: JVM policy/rule/input tests
+  app/src/androidTest/: Android SQLite/Keystore/migration/file/JNI tests
+  tests/: host pump regression and mocked cooling-service checks
+
+9. EXACT APP STATE / SETTINGS MIGRATION LIMITS
+
+Repo data is not a live phone backup. No phone was reset,enrolled or installed
+for this migration. Existing old APK/settings files in Downloads and recovery
+folders are not current live-phone exports and were not published to GitHub.
+
+Ordinary settings/places: shared_prefs/vox_automation.xml; places are JSON prefs.
+Private runtime paths:
+  no_backup/forwarding.sqlite (+WAL/SHM), SQLite schema 2
+  no_backup/secure/*, including key-established marker
+  no_backup/embedded-tailscale/node and runtime/spool
+  no_backup/taildrop/transfers.db; in-/out- .file/.partial staging
+Sensitive records use AndroidKeystore alias vox_private_state_v1 with AES-GCM.
+Missing established key causes an error rather than silently reminting identity.
+Manifest allowBackup=false and extraction rules exclude all domains.
+Raw directory copying is not supported between phones: ciphertext may be key-bound
+and native identities can duplicate. Do not treat Git as a runtime backup.
+
+Phone portable migration:
+  Share app + settings -> untouched installed APK plus separate settings sidecar.
+  Install compatible APK, open app, Import settings -> select sidecar.
+Rewriting a signed APK to embed settings would invalidate its signature.
+
+Format dev.voxvargr.automation.settings, schema 4; import supports 1-4.
+Limits 2 MiB, 100 places, 500 source packages.
+Includes whitelisted automation/profile/legacy prefs; saved places with precise
+coordinates,radii,Wi-Fi data; notification source/rules/schedules/text filters.
+Does not include node enrollment,pairing,selected peer,queues,histories,received
+files,transfer records,folder URI grants,staging,Android permissions/root approvals,
+listener access,battery exemption,widgets or the Keystore key.
+
+Import forces RedMagic master,Work Phone master,notification forwarding and
+Taildrop receiving Off. Configure role,node,peer and folder; grant approvals;
+enroll/re-pair and enable intended features. A compatible signed update keeps
+that phone's state without importing settings. Sidecars must stay private: they
+contain precise places and may include legacy destination numbers.
+
+10. NETWORK / HARDWARE BEHAVIOR TO PRESERVE
+
+Full setup: docs/embedded-forwarding.md and docs/taildrop.md.
+- Complete interactive enrollment with a recognizable vox-* name. A generated
+  HTTPS login URL alone is not enrollment success.
+- Select embedded Vox Receiver node, not standalone Tailscale on that phone.
+- Notification TCP 8765 is within tailnet plus verified identity/pair credential.
+  No public port,Funnel or tailnet admin token needed.
+- Pair invitation: random 256-bit secret, 10-minute expiry,explicit Receiver approval
+  then Sender completes pairing. Sender needs selected apps/listener access;
+  Receiver needs posting permission and usable notification channels.
+- Received means durable admission; Posted means submission to Android, not seen.
+- Taildrop uses upstream same-user/untagged eligibility and Send Files setting;
+  notification pairing does not grant file access.
+- Receive switch is independent; manual send works with both persistent switches
+  Off. Select writable persistent document-tree destination or private inbox.
+- Shared node demand ends without discarding enrollment. Force-stop needs reopen.
+- Ambiguous interrupted sends become uncertain; do not blindly auto-resend.
+  Keep partial/failed/completed states truthful.
+- No permanent wake lock. Android 14+ uses user-initiated transfer jobs; Android 8-13
+  uses finite dataSync work alongside user-enabled background node demand.
+
+Firmware owns charging cooling. Unplugged idle repair reads actual pump state,
+restores minimum 30 only when appropriate,preserves higher speeds and checks existing
+screen/unlock/power transitions. Existing cooling polling is documented; it does
+not justify adding the brightness polling loop the user expressly excluded.
+
+11. VERIFICATION: HISTORICAL VS CURRENT
+
+Historical 2026-10-21: docs/verification-0.3.0.md.
+39 JVM tests,16 native/adapter tests,11 pump regressions,32 mocked-service checks,
+28 disposable-emulator instrumentation tests including actual JNI smoke.
+Real host tsnet integration transferred 128 MiB and checked receipt,cancel/resume.
+Lint 0 errors / 58 warnings. Four ABIs and 16 KiB ELF/ZIP alignment verified; emulator
+execution was 4 KiB. Actual 16 KiB Android execution was not performed.
+
+Existing signed APK was hash-checked again here: 113,904,915 bytes, SHA256:
+  70d9551b82e7cc2f4276f047e50711caa584820e64e9569d3261145251fe484f
+This is the existing October21 APK, NOT a newly built migration APK.
+Original AAR SHA256:
+  b7b8da575c55f3ba9d687c1ec55b1563ab521c11c1ad0254c2d3b2bacfed5fc2
+
+Fresh 2026-10-28 results:
+- 39 JVM tests passed with current sources freshly compiled (--release17),JBR21,
+ cached JUnit 4.13.2 / Hamcrest 1.3. The blocker matcher test used SDK/current existing
+ collaborators for untouched symbols. This was not a full Android rebuild.
+- 32 mocked cooling-service checks passed.
+- PowerShell parse and real JBR/SDK/NDK environment/short-path setup checks passed.
+- Historical report copies matched originals; full brief byte sizes match metadata.
+- git diff --check passed during migration.
+
+Restrictions / unsuccessful current checks:
+- Full Gradle stopped before compilation: user .gradle wrapper ZIP lock creation
+ was denied. No new APK/lint success is claimed.
+- Pump suite ran 11 tests, but 10 assertions failed because Git Bash could not start:
+ NtCreateDirectoryObject/BaseNamedObjects MSYS access denied. Bash syntax check
+ also could not start. These are environment launch failures,not pump evidence.
+- Native -TestOnly bootstrap applied its adapter, then real tsnet integration
+ timed out after 90s at transport_test.go:44, tsnet.Up context deadline exceeded.
+ The full native suite therefore did not pass in this session. Recheck under
+ usable local networking/loopback before attributing it to a source regression.
+- Default sandbox TEMP was unusable for nested tools; repo-local TEMP/TMP allowed
+ Java and mocked-service checks to run.
+- Optional brightness ZIP download failed DNS; original briefs were read in full.
+- Desktop write was rejected by automatic approval review because the Desktop is
+ outside this session's permitted write roots. The canonical TXT remains in repo;
+ the user can run tools/export-handoff.ps1 from an ordinary PowerShell session.
+
+Additional final checks,if any,are appended below by the finishing agent.
+Re-run normal complete build/lint/pump/native checks on the new unrestricted host
+before distributing a new APK. Do not reset personal phones to work around tests.
+
+12. REMAINING REAL DEVICE / TAILNET VALIDATION
+
+Actual Red Magic/Pixel Fold enrollment and pairing; stock Tailscale discovery and
+both file directions while phone standalone VPN is absent/Off; provider URI/cloud/
+removable storage/full-disk/crash cases; Wi-Fi/cellular/IPv4/IPv6/other-VPN changes;
+overnight Doze,battery/latency,reboot/unlock,OEM process management; physical ARM/
+16KiB and Android 6/7 legacy runtime. Brightness backend/restore/learning/foldable
+validation remains wholly pending. Automated tests do not establish those results.
+
+13. REBUILT / PRIVATE ITEMS OUTSIDE GIT
+
+Rebuildable: .gradle/,.tools/ downloads/caches, native/upstream/,native/build/,
+app/build/,build/,generated AAR/APK/AAB,video/screenshots and old duplicate ZIPs.
+Private/machine-specific: local.properties,keys,.env credentials,settings exports,
+databases,notification/user-file contents,node/pair state and phone backup folders.
+Selected useful ignored audit reports were copied into docs/archive/. Existing
+tracked research remains intact. Ignore rules do not untrack history.
+
+14. PUSH AND IMPORT CHECKLIST
+
+No push was performed. Review current status in GitHub Desktop or Git; include
+all new docs/scripts. If not committed,commit locally,then push yourself:
+  git status --short --branch
+  git diff --check
+  git add -- .gitattributes .gitignore AGENTS.md README.md VOX_AUTOMATION_CODEX_HANDOFF.txt app/build.gradle.kts docs native/README.md native/build.ps1 native/build.sh tools/export-handoff.ps1
+  git commit -m "Prepare project migration and Codex handoff"
+  git push origin main
+Do not force-push or add ignored private files/generated APKs. This TXT names its
+baseline parent; git log on the new clone identifies the final migration commit.
+
+After new-machine clone:
+- Confirm AGENTS.md,this TXT,docs/requirements/,docs/archive/ exist and status.
+- Configure local SDK/JDK/signing choice; bootstrap/build and rerun checks.
+- Verify certificate/alignment and actual artifact before any requested install.
+- Read open device checks and pending brightness contract before next work.
+- Record new results distinctly from historical ones; preserve privacy in commits.
+
+END OF MAIN HANDOFF
+
+FINAL ADDITIONAL VERIFICATION - 2026-10-28
+9 native bridge unit tests and 6 patched Taildrop adapter tests passed freshly
+with pinned Go and -count=1. The timed-out real network integration was explicitly
+excluded, not rerun. Commands from native/ after bootstrap:
+  go test -json -count=1 -tags ts_omit_logtail -skip '^TestEmbeddedTsnetAcknowledgementAndTaildropGate$' ./...
+  go test -json -count=1 -tags ts_omit_logtail tailscale.com/feature/taildrop -run Vox
+Outputs are local ignored build/handoff-native-unit-tests.jsonl and
+build/handoff-taildrop-adapter-tests.jsonl. These successful unit/adapter checks
+do not replace the failed live tsnet integration or full Android build.
+
+LOCAL DELIVERY / GIT STATE
+The Desktop exporter was tested against a temporary directory inside the repo;
+the copied TXT matched the source SHA-256. Actual Desktop writing was rejected by
+automatic approval review; no Desktop file is claimed to exist.
+Git staging was attempted but denied creating .git/index.lock. Changes therefore
+remain uncommitted/unstaged in the working tree; use GitHub Desktop or ordinary
+local Git to review, commit and push. No remote changes were made by this session.
+
+FINAL LOCATION DECISION
+The user requested leaving the handoff in the repository root if Desktop saving
+was unavailable. This root TXT is therefore the requested final destination;
+a Desktop copy is no longer an outstanding task. The optional exporter is kept
+for convenience. Review/commit/push through local Git or GitHub Desktop remains
+for the user because this session could not create .git/index.lock.

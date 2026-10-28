@@ -13,7 +13,11 @@ on both phones; each phone keeps its own preferences and permissions.
 - Network access for first-time Go/Gradle dependency downloads.
 - Python 3 and a POSIX shell for the pump regression tests. Git for Windows
   supplies the shell on Windows.
-- The Gradle wrapper is included; no separate Gradle installation is needed.
+- The included Gradle 9.4.1 wrapper and Android Gradle Plugin 9.2.0 are pinned;
+  no separate Gradle installation is needed.
+- Windows x86_64 is the validated host. Linux x86_64 requires Bash, curl, tar,
+  sha256sum, and a JDK/Android SDK installation. The pinned native bootstrap does
+  not support macOS or ARM hosts; use a supported host or adapt and validate it first.
 
 Clone the repository, open it in Android Studio, and select the installed SDK.
 Android Studio creates the machine-specific `local.properties`; do not commit it.
@@ -57,14 +61,24 @@ python tests/test_idle_pump_repair.py
 python tests/test_cooling_service_host.py
 ```
 
+The Windows native script respects supplied `JAVA_HOME`, `ANDROID_HOME` (or
+`ANDROID_SDK_ROOT` when `ANDROID_HOME` is unset), `ANDROID_NDK_HOME`, `TEMP`, and
+`TMP`. Its defaults are Android Studio's JBR and `%LOCALAPPDATA%\Android\Sdk`.
+The NDK override must still identify version 28.2.13676358. Pinned gomobile needs
+SDK/NDK paths without spaces; existing Windows 8.3 paths are used automatically.
+If a spaced SDK has no short path, install the SDK in a path without spaces and
+set `ANDROID_HOME` accordingly. Do not copy `local.properties` from another PC.
+
 If Java reports `Unable to establish loopback connection`, create a short local
 temporary directory such as `C:\jtmp`, point `TEMP` and `TMP` to it, and retry.
 
-## Linux or macOS
+## Linux x86_64
 
 Set `JAVA_HOME`, `ANDROID_HOME`, and the private key path for that machine:
 
 ```sh
+export JAVA_HOME='/absolute/path/to/jdk-21'
+export ANDROID_HOME='/absolute/path/to/android-sdk'
 export VOX_SIGNING_STORE_FILE='/absolute/private/path/vox-automation.keystore'
 ./gradlew clean :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
 python3 tests/test_idle_pump_repair.py
@@ -97,8 +111,11 @@ or passing test suite does not verify live SMS delivery or RedMagic hardware.
 
 ## Embedded transport checks
 
-Run the native script with `-TestOnly` to execute its host tests without packaging
-the AAR. Normal builds also verify patched upstream Taildrop tests, dependency notices,
+Run `powershell -NoProfile -ExecutionPolicy Bypass -File native/build.ps1 -TestOnly`
+to bootstrap the pinned Go dependencies and execute host tests without requiring
+the Android SDK/JDK or packaging the AAR. Raw `go test` in a fresh clone cannot
+resolve the generated local Tailscale replacement until this bootstrap runs. Normal
+builds also verify patched upstream Taildrop tests, dependency notices,
 and 16 KB ELF alignment. Check the final APK with `zipalign -c -P 16 -v 4` and
 `apksigner verify --verbose --print-certs`. Android instrumentation tests use an
 isolated emulator; never run destructive migration fixtures against a user's phone.

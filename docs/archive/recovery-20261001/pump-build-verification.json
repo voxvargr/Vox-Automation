@@ -1,0 +1,22 @@
+{
+  "versionName": "0.2.1",
+  "versionCode": 3,
+  "sourceCommit": "89af59fa6ec95c4875b1ebab8fcedef866db2596",
+  "apkSha256": "e3e45aea5642c68a2ecbc96955e4b96b366f59640224c205383b50284ca402e5",
+  "deliveredSha256": "e3e45aea5642c68a2ecbc96955e4b96b366f59640224c205383b50284ca402e5",
+  "allOriginalNonSyntheticClassesRetained": true,
+  "removedNonSyntheticClasses": [],
+  "addedNonSyntheticClasses": [
+    "Ldev/voxvargr/automation/IdlePumpRepair;"
+  ],
+  "signatureMatchesWorkingBackup": true,
+  "signatureAndAlignmentVerified": true,
+  "cleanBuildPassed": true,
+  "unitTestsPassed": 20,
+  "pumpCommandTestsPassed": 11,
+  "pumpPolicyCasesPassed": 229,
+  "serviceChecksPassed": 32,
+  "lintErrors": 0,
+  "lintWarnings": 58,
+  "phoneTestPerformed": false
+}

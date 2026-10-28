@@ -1,0 +1,89 @@
+{
+  "date": "2026-10-07",
+  "appPackage": "dev.voxvargr.automation",
+  "apkSha256": {
+    "op13": "6a251bb61e47a77330d30dc271f67ad8a166ec906450ab2849233c5b9ce32ebc",
+    "rm11pro": "e3e45aea5642c68a2ecbc96955e4b96b366f59640224c205383b50284ca402e5",
+    "unified": "b5404037fdd3298e7bf183defd9d3f10f50595718fd1177cf7ae6cb2df3ba6a8"
+  },
+  "signerCertificateSha256": "30f2b9d78da9ceda52152550df4af164404f545d21bfca6a519825e5fbb1c739",
+  "versions": {
+    "op13": "0.2.0 (2)",
+    "rm11pro": "0.2.1 (3)",
+    "unified": "0.2.2 (4)"
+  },
+  "disassemblyComparison": {
+    "tool": "Android SDK bundled smali-baksmali 3.0.3; debugInfo=false, all other BaksmaliOptions defaults",
+    "op13ClassCount": 2172,
+    "rm11proClassCount": 2176,
+    "identicalCommonClassCount": 2162,
+    "changedCommon": [
+      "classes3.dex\\dev\\voxvargr\\automation\\AutomationPrefs.smali",
+      "classes3.dex\\dev\\voxvargr\\automation\\CoolingService.smali",
+      "classes3.dex\\dev\\voxvargr\\automation\\CoolingService$$ExternalSyntheticLambda3.smali",
+      "classes3.dex\\dev\\voxvargr\\automation\\CoolingService$$ExternalSyntheticLambda4.smali",
+      "classes3.dex\\dev\\voxvargr\\automation\\CoolingService$4.smali",
+      "classes3.dex\\dev\\voxvargr\\automation\\MainActivity.smali",
+      "classes3.dex\\dev\\voxvargr\\automation\\RedMagicCoolingStatus.smali",
+      "classes3.dex\\dev\\voxvargr\\automation\\RedMagicNotificationListener.smali",
+      "classes3.dex\\dev\\voxvargr\\automation\\RedMagicNotificationListener$$ExternalSyntheticLambda0.smali",
+      "classes3.dex\\dev\\voxvargr\\automation\\SettingsTransfer.smali"
+    ],
+    "removed": [],
+    "added": [
+      "classes3.dex\\dev\\voxvargr\\automation\\CoolingService$$ExternalSyntheticLambda5.smali",
+      "classes3.dex\\dev\\voxvargr\\automation\\IdlePumpRepair.smali",
+      "classes3.dex\\dev\\voxvargr\\automation\\RedMagicBatteryWarningBlocker.smali",
+      "classes3.dex\\dev\\voxvargr\\automation\\RedMagicNotificationListener$$ExternalSyntheticLambda1.smali"
+    ],
+    "identicalWorkPhoneClasses": [
+      "classes3.dex\\dev\\voxvargr\\automation\\WorkPhoneForwarder.smali",
+      "classes3.dex\\dev\\voxvargr\\automation\\WorkPhoneForwarder$NotificationContent.smali",
+      "classes3.dex\\dev\\voxvargr\\automation\\WorkPhoneForwarder$RecentEvent.smali",
+      "classes3.dex\\dev\\voxvargr\\automation\\WorkPhoneForwarder$SendResult.smali",
+      "classes3.dex\\dev\\voxvargr\\automation\\WorkPhonePolicy.smali",
+      "classes3.dex\\dev\\voxvargr\\automation\\WorkPhoneSmsBatch.smali"
+    ]
+  },
+  "originalPayloadDifferences": [
+    "AndroidManifest.xml",
+    "classes3.dex",
+    "META-INF/CERT.RSA",
+    "META-INF/CERT.SF",
+    "META-INF/MANIFEST.MF"
+  ],
+  "unifiedPayloadDifferences": [
+    "AndroidManifest.xml",
+    "META-INF/CERT.RSA",
+    "META-INF/CERT.SF",
+    "META-INF/MANIFEST.MF"
+  ],
+  "unifiedDex": [
+    {
+      "entry": "classes.dex",
+      "rm11pro": "4fde3926b74a9b6ec3b793676be39c28731d08184e8d3c0e4257eb6ad554a00c",
+      "unified": "4fde3926b74a9b6ec3b793676be39c28731d08184e8d3c0e4257eb6ad554a00c",
+      "identical": true
+    },
+    {
+      "entry": "classes2.dex",
+      "rm11pro": "fe0314799b6a716d4fddadb736a833b67ad7fd2025d78ff3f4e7c2df67ca9a25",
+      "unified": "fe0314799b6a716d4fddadb736a833b67ad7fd2025d78ff3f4e7c2df67ca9a25",
+      "identical": true
+    },
+    {
+      "entry": "classes3.dex",
+      "rm11pro": "77d34f3dd30bcd0b577aa3f357321c2c2f3839007d04b7613025a82093d821b1",
+      "unified": "77d34f3dd30bcd0b577aa3f357321c2c2f3839007d04b7613025a82093d821b1",
+      "identical": true
+    },
+    {
+      "entry": "classes4.dex",
+      "rm11pro": "5d07686616ebad3f167248b795a2f5283e92b6223732f019692c8253a105c292",
+      "unified": "5d07686616ebad3f167248b795a2f5283e92b6223732f019692c8253a105c292",
+      "identical": true
+    }
+  ],
+  "unifiedAllResourcesIdentical": true,
+  "physicalDeviceTestPerformed": false
+}

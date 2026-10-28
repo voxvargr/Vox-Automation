@@ -1,0 +1,54 @@
+{
+  "backupSha256": "2c193a621d2b51e453abcf020e83033017ea080b9dd25bbbbcbe78c1230a5ca2",
+  "rebuiltSha256": "5e000a2e5a07db71b142796ecb97e9b6079de48d691b0ca94d28358a9f5f8d69",
+  "wholeApkIdentical": false,
+  "backupEntryCount": 28,
+  "rebuiltEntryCount": 28,
+  "differentEntries": [],
+  "dexEntries": {
+    "classes4.dex": {
+      "backupSha256": "5d07686616ebad3f167248b795a2f5283e92b6223732f019692c8253a105c292",
+      "rebuiltSha256": "5d07686616ebad3f167248b795a2f5283e92b6223732f019692c8253a105c292",
+      "identical": true
+    },
+    "classes.dex": {
+      "backupSha256": "4fde3926b74a9b6ec3b793676be39c28731d08184e8d3c0e4257eb6ad554a00c",
+      "rebuiltSha256": "4fde3926b74a9b6ec3b793676be39c28731d08184e8d3c0e4257eb6ad554a00c",
+      "identical": true
+    },
+    "classes3.dex": {
+      "backupSha256": "863a5ec88050da98d3de3a4ed28ba31043c81292b9241022349df36084e9f674",
+      "rebuiltSha256": "863a5ec88050da98d3de3a4ed28ba31043c81292b9241022349df36084e9f674",
+      "identical": true
+    },
+    "classes2.dex": {
+      "backupSha256": "fe0314799b6a716d4fddadb736a833b67ad7fd2025d78ff3f4e7c2df67ca9a25",
+      "rebuiltSha256": "fe0314799b6a716d4fddadb736a833b67ad7fd2025d78ff3f4e7c2df67ca9a25",
+      "identical": true
+    }
+  },
+  "manifestIdentical": true,
+  "resourceTableIdentical": true,
+  "sourceCommit": "463a89ea8f621c9aa9c3d4e8ad62f817c0948c0b",
+  "sourceBranch": "codex/recover-working-backup",
+  "signingCertificateSha256": "30f2b9d78da9ceda52152550df4af164404f545d21bfca6a519825e5fbb1c739",
+  "signatureVerification": "Both original and rebuilt APKs passed apksigner verification with the same certificate.",
+  "build": "clean :app:assembleDebug :app:testDebugUnitTest :app:lintDebug passed",
+  "unitTests": {
+    "passed": 20,
+    "failed": 0
+  },
+  "lint": {
+    "errors": 0,
+    "warnings": 58
+  },
+  "settingsAudit": {
+    "schemaVersion": 3,
+    "portablePreferenceKeys": 23,
+    "savedPlaces": 3,
+    "compatibleWithSource": true
+  },
+  "phoneTestingPerformed": false,
+  "pumpRepairBranchMerged": false,
+  "pushedToRemote": false
+}

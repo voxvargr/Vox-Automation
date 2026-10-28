@@ -1,2 +1,6 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+# Scripts must remain portable when checked out on Windows.
+*.sh text eol=lf
+*.py text eol=lf
+gradlew text eol=lf

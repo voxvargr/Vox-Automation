@@ -55,7 +55,7 @@ val buildEmbeddedTransport by tasks.registering(Exec::class) {
     if (System.getProperty("os.name").startsWith("Windows")) {
         commandLine("powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "native/build.ps1")
     } else {
-        commandLine("sh", "native/build.sh")
+        commandLine("bash", "native/build.sh")
     }
 }
 tasks.named("preBuild") { dependsOn(buildEmbeddedTransport) }

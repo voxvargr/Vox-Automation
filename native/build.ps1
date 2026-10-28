@@ -18,20 +18,9 @@ $env:GOPATH = Join-Path $taskTools 'gopath'
 $env:GOMODCACHE = Join-Path $taskTools 'gomod'
 $env:GOCACHE = Join-Path $taskTools 'gocache'
 $env:GOBIN = Join-Path $taskTools 'bin'
-$env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
-$env:ANDROID_HOME = Join-Path $env:LOCALAPPDATA 'Android\Sdk'
-$env:ANDROID_NDK_HOME = Join-Path $env:ANDROID_HOME 'ndk\28.2.13676358'
-# Old pinned gomobile builds CC as a command string; use the existing Windows
-# short SDK path so an owner profile containing spaces cannot split the compiler.
-$fileSystem = New-Object -ComObject Scripting.FileSystemObject
-$env:ANDROID_HOME = $fileSystem.GetFolder($env:ANDROID_HOME).ShortPath
-$env:ANDROID_NDK_HOME = $fileSystem.GetFolder($env:ANDROID_NDK_HOME).ShortPath
-$env:PATH = "$env:JAVA_HOME\bin;$env:GOBIN;$env:PATH"
-$env:TEMP = 'C:\jtmp'
-$env:TMP = 'C:\jtmp'
-New-Item -ItemType Directory -Force -Path $env:TEMP,$env:GOBIN,(Join-Path $PSScriptRoot 'build') | Out-Null
+$env:PATH = "$env:GOBIN;$env:PATH"
+New-Item -ItemType Directory -Force -Path $env:GOBIN,(Join-Path $PSScriptRoot 'build') | Out-Null
 if ((& $goExe version) -notmatch 'go1\.27\.3 windows/amd64') { throw 'Wrong Go toolchain' }
-if (-not (Test-Path -LiteralPath $env:ANDROID_NDK_HOME)) { throw 'Install Android NDK 28.2.13676358' }
 Push-Location $PSScriptRoot
 try {
     $metadata = & $goExe mod download -json tailscale.com@v1.104.2 | ConvertFrom-Json
@@ -56,6 +45,44 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Taildrop adapter tests failed' }
     }
     if ($TestOnly) { return }
+    if ([string]::IsNullOrWhiteSpace($env:JAVA_HOME)) {
+        $env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
+    }
+    if (-not (Test-Path -LiteralPath (Join-Path $env:JAVA_HOME 'bin\java.exe'))) {
+        throw 'Set JAVA_HOME to an installed JDK 21 directory'
+    }
+    if ([string]::IsNullOrWhiteSpace($env:ANDROID_HOME)) {
+        $env:ANDROID_HOME = $env:ANDROID_SDK_ROOT
+        if ([string]::IsNullOrWhiteSpace($env:ANDROID_HOME)) {
+            $env:ANDROID_HOME = Join-Path $env:LOCALAPPDATA 'Android\Sdk'
+        }
+    }
+    if ([string]::IsNullOrWhiteSpace($env:ANDROID_NDK_HOME)) {
+        $env:ANDROID_NDK_HOME = Join-Path $env:ANDROID_HOME 'ndk\28.2.13676358'
+    }
+    # Old pinned gomobile builds CC as a command string. Keep explicitly supplied
+    # SDK/NDK locations, using an existing 8.3 path only when whitespace requires it.
+    foreach ($variableName in @('ANDROID_HOME', 'ANDROID_NDK_HOME')) {
+        $directory = [Environment]::GetEnvironmentVariable($variableName, 'Process')
+        if (-not (Test-Path -LiteralPath $directory -PathType Container)) {
+            throw "Install the Android SDK and NDK 28.2.13676358; $variableName does not exist: $directory"
+        }
+        $directory = (Get-Item -LiteralPath $directory).FullName
+        if ($directory -match '\s') {
+            $fileSystem = New-Object -ComObject Scripting.FileSystemObject
+            $directory = $fileSystem.GetFolder($directory).ShortPath
+            if ($directory -match '\s') {
+                throw "Pinned gomobile needs SDK/NDK paths without spaces or working Windows 8.3 paths; set $variableName to a path without spaces"
+            }
+        }
+        [Environment]::SetEnvironmentVariable($variableName, $directory, 'Process')
+    }
+    $ndkProperties = Join-Path $env:ANDROID_NDK_HOME 'source.properties'
+    if (-not (Test-Path -LiteralPath $ndkProperties) -or
+        (Get-Content -LiteralPath $ndkProperties -Raw) -notmatch '(?m)^Pkg\.Revision\s*=\s*28\.2\.13676358\s*$') {
+        throw 'ANDROID_NDK_HOME must point to Android NDK 28.2.13676358'
+    }
+    $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
     & $goExe install golang.org/x/mobile/cmd/gomobile
     if ($LASTEXITCODE -ne 0) { throw 'gomobile build failed' }
     & $goExe install golang.org/x/mobile/cmd/gobind

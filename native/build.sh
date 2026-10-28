@@ -20,9 +20,11 @@ fi
 export GOROOT="$go_root" GOTOOLCHAIN=local
 export GOPATH="$task_tools/gopath" GOMODCACHE="$task_tools/gomod" GOCACHE="$task_tools/gocache-linux" GOBIN="$task_tools/bin-linux"
 export PATH="$GOROOT/bin:$GOBIN:$PATH"
+export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 : "${ANDROID_HOME:?Set ANDROID_HOME to the Android SDK}"
-export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+export ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-$ANDROID_HOME/ndk/28.2.13676358}"
 [[ -d "$ANDROID_NDK_HOME" ]] || { echo 'Install NDK 28.2.13676358' >&2; exit 1; }
+grep -Eq '^Pkg\.Revision[[:space:]]*=[[:space:]]*28\.2\.13676358[[:space:]]*$' "$ANDROID_NDK_HOME/source.properties" || { echo 'ANDROID_NDK_HOME must point to NDK 28.2.13676358' >&2; exit 1; }
 mkdir -p "$GOBIN" upstream/tailscale
 metadata="$(go mod download -json tailscale.com@v1.104.2)"
 upstream_dir="$(printf '%s' "$metadata" | python3 -c 'import json,sys;d=json.load(sys.stdin);assert not d.get("Error"),d;print(d["Dir"])')"

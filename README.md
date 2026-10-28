@@ -2,6 +2,20 @@
 
 Purpose-built Android replacement for the user's remaining MacroDroid automations.
 
+## Move this development project to another machine
+
+Read [the complete Codex handoff](VOX_AUTOMATION_CODEX_HANDOFF.txt) and
+[agent instructions](AGENTS.md). The repository includes the app/native source,
+build and test tooling, device research, historical verification evidence in
+[`docs/archive/`](docs/archive/README.md), and saved project requirements in
+[`docs/requirements/`](docs/requirements/README.md).
+
+Adaptive brightness remains pending; its complete brief and original optional
+starter download link are preserved in the requirements index. Generated binaries
+and toolchains,
+private keys and phone-specific runtime data are rebuilt or reconfigured locally;
+the handoff explains the settings export/import and signing consequences.
+
 ## Embedded forwarding and Taildrop (0.3.0)
 
 One APK now supports notification Sender/Receiver roles, independently controlled

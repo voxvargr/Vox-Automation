@@ -1,0 +1,581 @@
+IMPLEMENTATION TASK: VOX AUTOMATION — EMBEDDED TAILSCALE NOTIFICATION FORWARDING AND TAILDROP FILE TRANSFERS
+
+You are working in my existing Vox Automation Android repository. Implement this as a complete, maintainable update to the existing app. Inspect the real repository first, follow its instructions and conventions, make the changes, run meaningful checks, and build the appropriate APK when the environment allows. Do not stop after producing a plan or scaffolding.
+
+1. MY GOAL AND FIXED REQUIREMENTS
+
+The initial NOTIFICATION-FORWARDING deployment is one-way:
+- Red Magic phone: SOURCE / SENDER.
+- Pixel Fold: DESTINATION / RECEIVER.
+- Both run Vox Automation, with an explicit role configured on each installation.
+- Red Magic notifications from selected apps, during configured schedules, should appear as forwarded notifications on the Pixel Fold.
+- Treat those phone names as my INITIAL configuration, not hardcoded application roles. Any compatible Vox installation can be configured as Sender or Receiver. Build one generic feature: Notification forwarding On/Off, Mode Sender/Receiver, and a destination-device picker in Sender mode.
+- Initially support one selected destination per Sender and one active mode per installation. Keep identities, settings, and protocol generic so another phone or a future compatible receiver can be selected without rewriting the feature. Do not build a desktop notification receiver or simultaneous bidirectional notification-forwarding mode in this update. User-initiated file sending and file receiving may operate simultaneously.
+- This REPLACES Vox Automation's existing SMS-forwarding feature. It is not a second forwarding mechanism running alongside it.
+- Integrate Tailscale INSIDE Vox using the upstream userspace networking library, normally tsnet behind a small Go-to-Android bridge.
+- This feature must not create an Android VpnService, request the VPN slot, require MultiRoute/LSPosed, or require the standalone Tailscale app.
+- Vox owns a private userspace Tailscale node used only by features explicitly calling its embedded transport. Do not route other apps through it or require Android's Always-on VPN setting. It still uses the device's ordinary Wi-Fi/cellular connection and remains subject to applicable underlying network/VPN restrictions.
+- Root may exist on my phones, but the core transport and forwarding feature must work without root. Preserve unrelated root-dependent Vox features.
+- Trigger processing when Android posts a notification: evaluate the app and rules, persist a matching event, and immediately attempt transmission. Do not poll notifications.
+- Persist the event and useful failure information so network errors, process death, and restarts do not silently lose it.
+- Low latency during ordinary use and normal screen-off periods matters. Guaranteed immediate delivery during overnight deep Doze does not.
+- Prefer maintained FOSS dependencies and the app's existing components.
+- Device-to-device communication must work over ordinary internet connectivity, including different Wi-Fi networks and cellular service.
+- Also implement standard Taildrop FILE RECEIVING on either phone through the SAME embedded Tailscale node. From an eligible device using a normal Tailscale client, I must be able to choose vox-red-magic or vox-pixel-fold and send a file without either receiving phone enabling Android's VPN or installing the standalone Tailscale app.
+- Taildrop receiving has its own On/Off switch, storage destination, and transfer history. It works independently of notification-forwarding enablement, Sender/Receiver mode, pairing, app rules, and schedules. Both phones can receive files even though only Red Magic sends forwarded notifications in my initial setup.
+- Also implement standard Taildrop FILE SENDING from either phone: Android Share → Vox — Send via Taildrop → choose an eligible device → Send, plus an in-app Send files action with a system file picker. Support single and multiple files without enabling Android's VPN or handing the transfer to the standalone Tailscale app.
+- Manual sending must work in either notification role, including when notification forwarding and Taildrop receiving are both Off. Temporarily use the same enrolled node, keep incoming transfers gated by their own receive setting, and disconnect after sending when no other feature needs the connection. Do not add a permanent sending switch or silently enable either background feature.
+- Use the documented ordinary Taildrop configuration: eligible personal, untagged devices under the same Tailscale user, with Send Files enabled for the tailnet. Do not equate arbitrary tailnet membership with permission to send files. Standard sending and receiving devices do not need Vox; Vox notification pairing is not a prerequisite for Taildrop.
+- Include user-initiated Taildrop sending and independently controlled receiving. Folder synchronization, remote filesystem browsing, automatic forwarding of received files, and a desktop Vox client are outside this update.
+
+Tailscale coordination and its encrypted relay fallback are acceptable. Do not promise every connection is direct peer-to-peer or that the system is entirely independent of Tailscale infrastructure.
+
+2. INSPECT THE EXISTING APP BEFORE CHANGING IT
+
+Read AGENTS.md and relevant repository guidance. Inspect git status and preserve unrelated or uncommitted work.
+
+Identify the existing:
+- SMS-forwarding UI, settings, filters, schedules, and destination configuration.
+- SMS/notification receivers, listeners, services, workers, alarms, boot handlers, and root helpers.
+- Database/preferences migrations, error/history storage, notification channels, and shared automation infrastructure.
+- App package/applicationId, signing setup, versioning, supported Android versions/ABIs, build scripts, and tests.
+
+Search references recursively; do not infer the implementation from filenames or invent package/class names.
+
+Preserve unrelated behavior, especially Red Magic cooling/pump/fan controls, charging behavior, other automation rules, and established background-service behavior. Do not add a permanent wake lock or modify cooling logic to support networking.
+
+Give a short implementation plan tied to actual files, then proceed. Resolve routine engineering choices yourself. Ask only if an essential user choice, credential, or access restriction genuinely prevents further progress.
+
+3. IMPLEMENT IN A USEFUL ORDER
+
+First establish a real embedded networking slice: native bridge builds, node starts, enrollment/status works, and a synthetic request can reach a second paired test node and receive an acknowledgement when test access exists.
+
+Prove both Taildrop directions early: include the upstream feature, receive a small file from a stock Tailscale client, and share a small file into Vox for sending to an ordinary stock Tailscale receiver when test access exists. Verify that Taildrop receiving Off rejects incoming transfers while notification transport and outgoing file sending remain usable. Test an outgoing send with both persistent feature switches Off, followed by connection release. Resolve any missing per-node receive control before treating the feature as implemented.
+
+Then implement durable notification sender/receiver storage and protocol, notification capture/rules, receiver notifications, Taildrop receiving/storage/export, outgoing share/picker transfers and recovery, migration, and integrated UI.
+
+If device or tailnet access is unavailable, still finish the implementation and build/test everything possible. Clearly separate compile/emulator/automated evidence from hardware checks that remain. Never represent a mocked transport or placeholder bridge as working embedded Tailscale.
+
+Retire the old transport through an explicit migration once the replacement code is integrated. Do not leave an invisible fallback that sends SMS if Tailscale fails.
+
+4. EMBEDDED TAILSCALE ARCHITECTURE
+
+Use a small Go module exposing the needed tsnet functionality to Kotlin/Java through gomobile/AAR or the current supported upstream approach. Follow the upstream Android project's build and network-interface integration patterns without importing its Android VPN frontend.
+
+Critical requirements:
+- Pin a compatible upstream version and Go/mobile/NDK toolchain. Verify APIs against that version.
+- All tailnet connections must use tsnet-owned networking: Dial, Listen, HTTPClient, or equivalent verified APIs.
+- Ordinary Kotlin OkHttp/Socket/ServerSocket calls do not automatically gain access to an embedded tailnet. The Go side must own tailnet sockets and expose a narrow bridge.
+- Bind the notification receiving endpoint and Taildrop peer API through tsnet only. Do not accidentally expose either through a normal LAN/public socket, Android port forwarding, or Tailscale Funnel.
+- Do not change system routes/DNS or enable an exit node. Private HTTP over tsnet is already protected by Tailscale's encrypted transport; public certificates/Let's Encrypt are not required for the baseline. Application-level pairing is required for notification forwarding; Taildrop retains its own upstream authorization.
+- Keep a single shared tsnet instance per installation while notification forwarding, Taildrop receiving, or an active outgoing transfer needs it. Reuse it across notification events and file transfers; do not create a separate Tailscale node for Taildrop.
+- Implement a central owner for connection demand and lifecycle. Notification forwarding, Taildrop receiving, active user-initiated outgoing transfers, and temporary setup acquire independent use of the same node. Serialize acquisition/release so one feature cannot tear down a connection another is using.
+- Turning notification forwarding Off stops only notification capture, forwarding, and acceptance and closes only its own listener. Enabled file receiving and active outgoing transfers continue.
+- Turning Taildrop receiving Off rejects new incoming file transfers and follows the incoming active-transfer policy below. Notification forwarding and outgoing transfers continue. Do not turn off the shared node, globally block inbound connections, or disable the local file-send API to implement this switch.
+- When both persistent feature switches are Off and no active outgoing transfer, temporary setup, or other already-implemented feature needs the node, disconnect after orderly teardown. Release a manual send's demand on completion, cancellation, or terminal failure; a dormant retry record must not keep the connection running indefinitely. Neither switch logs out or deregisters the device. Preserve enrollment, pairing, role, destination, rules, completed files, and history. Off is not logout or device deregistration.
+- Restore persisted feature settings before exposing inbound handlers after startup. Taildrop receiving defaults Off on new installs and migrations; a connection started only for notification forwarding, setup, or manual sending must not accidentally accept files. Starting an outgoing transfer must not enable receiving or notification forwarding.
+- Preserve one node identity across process restarts, reboots, and app updates. Do not create an ephemeral/new tailnet node for every notification or session.
+- Start/connect asynchronously. Do not block the main thread, notification callbacks, or login/status controls while waiting for the node to become ready.
+- Handle Wi-Fi/cellular changes, unavailable networking, connection recovery, logged-out state, expired/revoked authorization, and orderly shutdown.
+- Serialize startup/shutdown. A closed tsnet.Server cannot simply be reused; restart with a new instance backed by the same persistent identity. Clean up watchers, listeners, callbacks, and goroutines.
+- Use bounded connect/request timeouts and backoff. Do not create fast reconnect loops.
+
+Android-specific integration is required. Do not assume an arbitrary desktop tsnet sample works unchanged:
+- Check Android network-interface restrictions and the pinned upstream netmon/Java integration.
+- Supply interface information from Android APIs where appropriate, following upstream patterns.
+- Investigate the documented androidbin/androiddns support where relevant; its synthetic-interface fallback is not equivalent to full network-change integration.
+- Verify DNS, certificate trust, IPv4/IPv6 behavior, and cellular/Wi-Fi changes.
+- Keep native state access atomic and concurrency-safe.
+- Ensure native libraries satisfy the supported devices' page-size requirements, including 16 KB compatibility where applicable.
+- Build arm64-v8a for the two phones and preserve other existing supported ABIs where practical.
+
+Expose a small bridge for connection lifecycle, enrollment URL/status, local node identity, peer status, notification send/receive, Taildrop receive controls, eligible outgoing targets, streaming file send/receive, transfer progress/cancellation, and safe diagnostics. Keep transport details separate from notification rules, storage, and UI. Never send a whole large file through a Kotlin/Go byte-array bridge.
+
+5. ENROLLMENT, PAIRING, AND AUTHENTICATION
+
+Provide normal interactive Tailscale enrollment for each installation:
+- Open the upstream-provided login URL in the system browser.
+- Track authorization completion without treating creation of a login URL as successful login.
+- Use the current pinned API for interactive login/status notifications. Do not invent method names from old examples.
+- Never collect account passwords in Vox, embed reusable auth keys in the APK, or require a developer key committed to the repository.
+- Store node state and credentials privately and persist them securely. Use user-owned, untagged enrollment for the documented Taildrop use case; do not silently enroll Vox as a tagged service node.
+
+After one-time enrollment, the ordinary feature setup is:
+- Notification forwarding: On / Off.
+- Mode: Sender / Receiver.
+- Sender: select a specific destination device from a tailnet device picker, then configure source apps/schedules/filters.
+- Receiver: show this Vox node's device name and receiving status; accept/authorize the selected Sender during initial pairing. No notification-forwarding destination picker is needed in Receiver mode; the independent Taildrop send picker remains available.
+- My initial choices are Sender on Red Magic and Receiver on Pixel Fold. Hardware model must never determine or lock the role.
+
+Implement the NOTIFICATION destination picker using the embedded node's local peer/status API, such as the pinned LocalClient.Status and IPN state notifications, without requiring a tailnet-admin API token or copying a static device list:
+- Show readable device/node names, available connection status, and last-seen information where the API provides it. Persist the selected stable node ID and paired receiver installation ID; names and IPs are display/routing data, not identity.
+- Exclude this installation's own node. When using Status.Peer, persist PeerStatus.ID rather than the map key, which represents a peer public key. Refresh from local status on picker open/manual refresh and relevant state changes. Keep the saved destination if it temporarily disappears; never silently select another peer.
+- An embedded Vox node is a separate tailnet identity from the standalone Tailscale app on the same physical phone. Use recognizable, editable default names such as vox-red-magic and vox-pixel-fold. Avoid confusing a regular pixel-fold node with the actual Vox receiver node.
+- Visibility or an Online flag does not prove the peer accepts this protocol or that tailnet policy permits access. Verify a small, bounded receiver capability/version handshake over tsnet, and distinguish compatible receiver, not a receiver, offline/unavailable, and policy/authentication problems where distinguishable.
+- Do not infer “policy denied” or “receiving disabled” from a timeout alone; show an honest unavailable/unknown state unless the cause is established.
+- Only a compatible receiving endpoint can accept notifications. Do not imply that an arbitrary router, NAS, laptop, or standard Tailscale client can display them without receiver software.
+- Prefer compatible Vox receivers in the picker. Clearly label other visible peers. Retain known paired offline receivers so a temporary outage does not erase the selected destination or prevent queuing.
+- A never-verified unavailable device may be retained as a pending selection, but must not count as ready/paired until its receiver and identity are verified. Do not send sensitive content as a capability probe.
+- Use bounded on-demand checks and status callbacks; do not continuously scan the tailnet or the entire Tailscale address range.
+- Changing destination requires verification/pairing for the new receiver. Cancel affected unsent content events with a retained reason instead of retargeting them. Switching mode stops the previous role's work and cancels affected unsent content events while preserving records. Re-enabling or switching back must not replay canceled events.
+
+Tailnet enrollment, selecting a notification destination, and authorizing Vox NOTIFICATION pairing are separate. The following pairing requirements apply to notification forwarding, not to Taildrop sending or receiving:
+- After destination selection, pair those specific installations using a straightforward exchange of a high-entropy pairing credential. A manual flow is sufficient; QR support is optional if cheap and consistent with the app. Present this as a one-time receiver authorization, not a recurring interruption.
+- Validate the actual incoming peer through the pinned tsnet/LocalClient identity API, such as WhoIs on the actual remote endpoint, and match the paired sender's stable node identity. The sender must also verify the paired receiver's identity before transmitting notification content or a bearer credential. Use verified APIs, not invented identity checks.
+- Do not trust a display name, claimed sourceDeviceId, phone number, or tailnet IP address alone.
+- Re-enrollment as a different node requires explicit re-pairing. A short numeric pairing code may only be a short-lived, rate-limited bootstrap; it must not become the permanent API secret.
+- Restrict incoming messages to the paired source, with revocable per-pair authorization.
+- Do not expose an unauthenticated notification-injection endpoint to the whole tailnet.
+- Document the minimal tailnet grant/ACL needed for the selected receiver port.
+- Validate protocol version, destination, authentication, request size, and schema before accepting content.
+- Revocation/unpairing must prevent further acceptance and must not silently retarget queued events to a different device.
+
+Notification Receiver mode must never initiate forwarding of its own notifications. In my initial setup this prevents Pixel-to-Red-Magic echoes. Protocol acknowledgements, initial pairing, and connection-status traffic are allowed in the reverse direction. Both notification modes may independently send and receive Taildrop files; manual file sending is not notification forwarding. Roles can be reconfigured later without being tied to phone brands.
+
+6. STANDARD TAILDROP FILE RECEIVING
+
+Implement compatibility with ordinary upstream Taildrop senders. Reuse Tailscale's open-source Taildrop implementation and protocol; a custom Vox HTTP upload endpoint must not be presented as Taildrop.
+
+Integration and authorization:
+- Inspect the pinned Tailscale version's optional feature system. Explicitly include and register Taildrop where needed, such as importing tailscale.com/feature/taildrop in the native build. Verify the actual feature is registered; a build flag alone does not prove it is linked.
+- Use the embedded node's upstream peer API and verified local APIs for incoming-file notifications, completed-file enumeration, retrieval, and deletion. APIs such as AwaitWaitingFiles, GetWaitingFile, and DeleteWaitingFile are starting points to verify against the pinned version.
+- The stock sender should discover and target Vox's own device entry, such as vox-red-magic or vox-pixel-fold. It must not need a Vox installation, custom upload tool, or Vox notification-pairing credential.
+- Preserve upstream peer identity, same-user/untagged eligibility, file-sharing capability, and permission checks. Explain the tailnet Send Files prerequisite. Do not broaden access, silently configure cross-user/tagged-device capabilities, or assume notification-port ACLs define Taildrop authorization.
+- Accept files from any sender eligible under the documented Taildrop configuration, independently of which peer is paired for notifications. Keep notification-injection authorization restricted to its paired source.
+- Taildrop receiving alone must not require notification-listener, SMS, call, root, or Android VPN permissions.
+
+A real independent receive switch:
+- Persist taildropReceiveEnabled separately from notification-forwarding settings, with a default of false.
+- When disabled or not ready, reject incoming Taildrop transfers at the native receive boundary. Apply the gate to new transfers and resume-related requests; do not acknowledge and discard content.
+- Import-time feature registration and process-start environment variables are not a dynamic UI switch. Stopping a file watcher or hiding the UI does not stop the peer API. An empty direct-file directory may fall back to the private spool instead of disabling reception.
+- Verify a supported, concurrency-safe per-node control in the pinned version. If it is missing, implement the smallest isolated, documented upstream adapter or version-pinned patch needed to gate the Taildrop handler, retaining upstream protocol and authorization. Include source, rationale, reproducible build steps, and regression coverage. Do not use reflection, unsafe access, global ShieldsUp, a second tsnet node, or shutdown of the shared node as a substitute.
+- Define a concurrency boundary for Off versus an in-flight transfer. Default: stop new acceptance immediately and cancel ongoing reception at a safe I/O boundary, preserving bounded partial state when upstream permits later resumption. A transfer already durably completed remains received and may finish local saving. Show canceled/partial state honestly; never label an incomplete file saved.
+- Changing notification mode, destination, pairing, rules, or schedule must not stop file receiving. Turning notification forwarding Off must leave enabled file receiving and manual file sending working. Turning file receiving Off must leave notification forwarding and manual file sending working.
+
+Storage and completion:
+- Prefer upstream receiving into a durable app-private spool, followed by a streaming save/export into a user-selected folder through Android's Storage Access Framework or another justified scoped-storage API. Keep node credentials separate from received-file storage.
+- Provide an explicit destination choice. A private Vox inbox may be offered as an intentional alternative. Do not report ready until the selected storage configuration is usable.
+- Persist URI grants where supported. Respect the system picker's restricted roots; do not convert a content:// URI into a guessed filesystem path or request MANAGE_EXTERNAL_STORAGE merely for this feature.
+- Handle revoked permissions, missing/removable providers, unsupported operations, folder changes, insufficient storage, and write failures. Tie an active save to its recorded destination; do not silently move previously received items when the user changes folders.
+- Distinguish receiving/partial, received in Vox, waiting to save, saved to the chosen folder, canceled, and failed. The standard sender's successful transfer can mean receipt into Vox's spool; it does not prove a subsequent save to a different storage provider succeeded.
+- Follow upstream completion and resume semantics. A file's presence or .partial suffix alone is not proof of completion. Do not expose partial data as a finished download.
+- Record the transfer/export state durably and recover interrupted saves without blindly duplicating output. Track the destination document/URI and transfer generation; filenames and content hashes alone must not collapse intentional separate sends.
+- Never overwrite an unrelated existing file. Use a deterministic conflict policy compatible with the upstream receive path and destination provider; show renamed files or conflicts truthfully.
+- Delete a completed spool copy only after successful destination writing/finalization and durable local bookkeeping. If saving fails, retain the completed copy and expose Retry save or Save elsewhere. Do not acknowledge a transfer whose receipt failed.
+- For incoming files, Taildrop retries/resumption are governed by the external sending client and pinned upstream protocol. Do not promise automatic offline delivery, a cloud inbox, or that the notification outbox will retry files on a stock sender's behalf.
+
+Resources, privacy, and user actions:
+- Stream with bounded buffers and bounded concurrent transfers. Enforce documented limits for staging bytes, free-space reserves, and abandoned partial retention; handle unknown sizes and mid-transfer disk exhaustion. Account for temporary duplicate storage during export.
+- A large transfer must not monopolize the bridge, main thread, notification delivery executor, or shared database locks. Preserve notification responsiveness while both features run.
+- Treat filenames and contents as untrusted input. Retain upstream validation and prevent path traversal, unintended overwrites, and writes outside the selected location. Do not automatically open, install, execute, extract, or process received files.
+- Show useful progress and a received-file record with explicit Open, Share, Send via Taildrop, Retry save, and Save elsewhere actions as applicable, using scoped content URIs. A completed file may be sent onward only through a new explicit user action and destination choice; never relay it automatically. Do not claim sender identity or progress values that the actual API does not provide.
+- Use Vox-owned transfer/completion notification channels, respecting Android permissions. If notifications are blocked, preserve receiving/saving and show the condition in the app.
+- Exclude Vox's Taildrop progress/completion notifications from notification forwarding. Keep file history, notification history, and their retention policies distinct.
+- Disabling Taildrop receiving or clearing transfer history must not delete completed user files. Partial/staging cleanup must be bounded and documented; never silently discard a completed file awaiting export merely because notification history retention expired.
+
+7. STANDARD TAILDROP SENDING AND ANDROID SHARE MENU
+
+Implement two entry points into the same outgoing-transfer flow:
+- Android Share → Vox — Send via Taildrop, accepting a single file or multiple files.
+- An in-app Send files action using the system document picker with multiple selection, fitting Vox's existing UI framework.
+
+Share handling and user intent:
+- Register an appropriately exported share activity with ACTION_SEND and ACTION_SEND_MULTIPLE intent filters and supported MIME types. Since this feature streams opaque files, generic file MIME support is appropriate only if the implementation actually handles it. Handle both a cold launch and new intents delivered to an existing activity.
+- Read file content URIs from EXTRA_STREAM and applicable ClipData using current, type-safe Android APIs. Normalize duplicated references within the same incoming intent without collapsing intentional later sends. Validate input and enforce bounded file-count/resource limits.
+- Present the files, destination choice, and explicit Send action before transmitting. Opening an externally supplied share intent must never silently send content to a previously selected peer. Do not delegate the transfer to the official Tailscale app or open its VPN flow.
+- Treat shared metadata and URIs as untrusted. Reject unsupported or unreadable inputs with a useful message. Do not execute content, dereference arbitrary shared text/URLs, accept arbitrary private filesystem paths, or request broad storage access. Plain text/link sharing is outside this file-transfer update.
+- Make the share target recognizable as Vox. Do not impersonate the installed official Tailscale app or force a Compose/UI rewrite merely because a documentation example uses it.
+
+Embedded transport and destination selection:
+- Obtain the LocalClient from this tsnet.Server through its verified LocalClient() API. Do not construct a default daemon client, run the tailscale CLI, or assume a standalone daemon/local socket exists on Android.
+- Use the pinned upstream FileTargets API, or its verified equivalent, to discover eligible standard Taildrop recipients. Use upstream eligibility/authorization and expose readable names with available status. Exclude this installation's own node. Do not substitute an unfiltered peer list or restrict recipients to Vox notification receivers.
+- The outgoing file destination picker is separate from the notification-forwarding picker and pairing. Ordinary compatible Tailscale devices and receiving Vox nodes are valid targets; they do not need a Vox notification handshake or pairing credential. Do not require a tailnet-admin token.
+- Record the selected stable node identity with each outgoing transfer/batch. Names and addresses may change, but pending transfers must never be silently retargeted to a replacement device or to the notification destination. Refresh routing/availability for that identity and report unknown/unavailable states honestly.
+- Use the upstream streaming Taildrop send API, such as LocalClient.PushFile(ctx, targetStableNodeID, size, filename, reader), verified against the pinned version. The current API accepts size = -1 for unknown length. Do not replace Taildrop with a custom upload protocol, a notification attachment payload, or a public transfer service.
+- A recipient must have its normal Tailscale connection and file reception available; a Vox recipient must have Taildrop receiving enabled and ready. A peer appearing in a list does not guarantee successful delivery. The no-Android-VPN requirement applies to Vox's embedded transport; standard recipients use their usual Tailscale client.
+- Manual file sending does not require notification-listener access, notification rules/schedules, incoming-folder setup, root, or Android VPN permission. It must work with both background switches Off and in either notification role, without changing those settings.
+
+Source access, streaming, and recovery:
+- Use ContentResolver and read-only descriptors/streams for content:// sources. Do not turn a URI into a guessed path, assume a seekable descriptor or known length, or load an entire file into memory or a Kotlin/Go byte array.
+- Read available display name, MIME type, and size safely; handle absent/incorrect metadata, unknown length, zero-byte files, nonseekable providers, cloud-backed providers, and mid-read failures. Preserve upstream filename validation and choose a safe fallback name when needed.
+- An incoming share URI grant can be temporary. Keep legitimate access alive for the transfer; persist a grant only when the provider and actual intent flags permit it. Do not call takePersistableUriPermission blindly or assume that storing the URI preserves access after task/process death.
+- For durable background continuation/retry, use a genuinely persistent readable grant or a bounded app-private staging copy made while access exists. If neither is available, explain the limitation and require re-selection after access is lost. Do not claim a queued record alone guarantees later access.
+- Bound staging bytes, concurrent copies/sends, memory, and retention; check free space and clean up abandoned temporary data. Stream staging and sending off the main thread. Never modify or delete the user's original files.
+- Persist a per-file transfer ID, stable destination, source or staging reference, relevant metadata, and state. Distinguish preparing, ready, sending, remotely accepted, canceled, retryable/terminal failure, and uncertain remote outcome as needed. Keep incoming and outgoing history distinct.
+- Avoid duplicate sends when an activity rotates, receives a repeat callback, or reconnects to an existing job. Record successful members of a multi-file batch so retrying failures does not blindly resend completed files. A later explicit new share remains a new user action.
+- Follow the pinned upstream send/resume capabilities. Do not promise byte-resume for arbitrary changed or nonseekable sources, or exactly-once delivery when the recipient may have accepted a file before the response was lost. Detect source changes where feasible and present uncertain outcomes before a potentially duplicating retry.
+
+Execution, controls, and connection lifetime:
+- Acquire an independent outgoing-transfer demand on the shared node; reuse it if already connected. When sending is the only demand, connect temporarily and release it after completion, cancellation, or terminal failure. Retry backoff and saved history must not create an indefinite background connection.
+- Keep the native incoming receive gate Off whenever receiving is disabled, including throughout setup, discovery, staging, and sending. The gate must distinguish inbound transfer handling from the local outbound-send API. Enabling, disabling, or reconfiguring notification forwarding or file reception must not retarget or cancel an unrelated outgoing send.
+- Run longer user-initiated transfers through a supported Android background-transfer mechanism, with the required user-visible progress/notification and cancellation behavior. Follow current SDK/version rules. Do not use an indefinite dataSync service or permanent wake lock.
+- Show useful byte progress; use indeterminate progress when a trustworthy total is unavailable. Separate local preparation/read progress from successful remote acceptance. A successful upstream send does not prove the recipient subsequently exported, opened, or processed the file.
+- Provide app-level Cancel for a file/batch and explicit Retry of eligible failures. Bound automatic attempts and timeouts, stop promptly when cancellation is requested, close descriptors, and release only that transfer's resources. Cancel must not trigger a later surprise retry or stop unrelated notification/incoming work.
+- Recover durable records after process death without inventing success or silently retransmitting uncertain/completed files. Respect force-stop and Android task-manager termination; an OS-level stop may kill the whole Vox process and affect other features even though app-level transfer cancellation is isolated.
+- Clean up Vox-owned outgoing staging after confirmed success or according to the documented cancel/failure retention policy. Keep the original source untouched and retain useful sanitized history. Clearing history must not delete user-owned files.
+
+
+8. SOURCE CAPTURE AND NOTIFICATION CONTENT
+
+Use NotificationListenerService with explicit notification access granted through Android settings. Keep callbacks brief and hand processing to managed asynchronous work.
+
+Capture only notifications Android actually exposes. Handle new posts, meaningful updates, removals where needed, listener disconnect/rebind, and restart reconciliation.
+
+Build an explicit, bounded payload containing useful available fields:
+- Source installation/device identifier and display name.
+- Source app package name and label.
+- Source notification instance identity, event identity, and revision/order.
+- Locally observed time, available source post time, and expiry.
+- Title, text, expanded text/text lines, category, and available messaging-style entries.
+- Rule/destination identity and event type.
+- Any deliberate truncation or unavailable/redacted-content indicator.
+
+Never serialize an entire Android Notification, RemoteViews, Binder object, or PendingIntent across devices. Rich attachments embedded in forwarded notifications, executable notification actions, remote reply, and call audio are outside this first update. Independent Taildrop file sending and receiving are included.
+
+Important deduplication behavior:
+- Ignore identical reposts and cosmetic changes such as a ticking timestamp.
+- Notification keys are not message IDs. SMS/chat apps can reuse one key for many new messages.
+- A genuinely new message in an existing conversation must still forward.
+- MessagingStyle updates can contain old entries: identify newly observed entries where reliable instead of re-forwarding the entire history repeatedly.
+- Do not globally deduplicate by body text: two separate messages with identical text can both be legitimate.
+- Handle group summaries without duplicating child messages. Do not blindly discard every summary because some apps expose only summary content.
+- Exclude Vox's own service/status/received notifications and synthetic test notifications from normal forwarding.
+- Use a stable source identity plus notification-instance generation and persisted revision/order so reused keys and restarts do not collide.
+
+On first enablement, pairing, listener reconnect, or reboot, do not dump every currently active notification into the outbox. Use active notifications as a baseline and reconcile persisted tracked state. Process an update only when it can be distinguished from an already observed event; document any unavoidable snapshot limitation.
+
+Do not read or backfill the SMS database. A message that never produced an accessible notification is not promised by this feature. Respect Android's redaction of sensitive content; do not silently introduce an invasive bypass.
+
+9. APP RULES AND SCHEDULES
+
+Reuse the existing rule/schedule model where it fits. Provide:
+- An explicit source-app allowlist using package names.
+- A forwarding schedule associated with the rule or selected app.
+- Existing compatible filters, plus simple text include/exclude matching if the app already supports it or it is straightforward.
+- The Sender's selected, verified destination pairing; rules inherit that destination in this version instead of creating a competing per-rule destination selector.
+- Global and per-rule enable/disable controls.
+
+Do not invent my actual app selections or working hours. Start disabled/unconfigured until required choices and pairing are complete, unless an existing setting maps unambiguously.
+
+Evaluate rule eligibility on whichever installation is currently Sender (initially Red Magic) when each substantive event is observed. Record that decision and its rule version with the queued event. Use the sender's configured timezone and observation time for schedules; app-controlled Notification.when alone is not reliable.
+
+Handle weekday selection, overnight ranges crossing midnight, timezone changes, and daylight-saving transitions. A notification initially outside the allowed schedule does not become eligible merely because the schedule later opens.
+
+Use these default semantics unless the existing feature has a clearly established behavior that should be preserved:
+- Capture only events matching at observation time.
+- Immediately attempt matching events while delivery is allowed.
+- If connectivity fails, retain and retry within the rule's allowed delivery windows until expiry.
+- If the window closes, retain the pending event and wait for the next permitted window; do not create an off-hours notification burst.
+- Provide a clearly labeled option to allow already-queued eligible events to finish outside the schedule if useful. Default it off.
+- An explicit global/rule disable cancels unsent content events for that scope while retaining their history and cancellation reason. Re-enabling does not automatically resurrect them.
+- Rule edits never expand an old event's destination or permission. Preserve captured eligibility; apply current disable/revocation and delivery restrictions before sending.
+- Any required cleanup for an already mirrored transient notification can be sent without creating a new alert, even after its capture window ends. User revocation still wins.
+
+Choose and document a precise concurrency boundary for disable versus an already in-flight request. Do not claim that disabling forwarding recalls a message already accepted by the Pixel.
+
+10. DURABLE STORAGE, RETRIES, AND ACKNOWLEDGEMENTS
+
+Use the existing durable database where appropriate; Room/SQLite is suitable if one is needed. Do not rely on an in-memory list.
+
+Sender:
+- In one transaction allocate the event ID/revision and save payload, destination, rule decision, timestamps, expiry, and pending state BEFORE the first send.
+- Store attempt count, last/next attempt time, sanitized error category/detail, and terminal reason.
+- Use the same event ID on every retry.
+- Resume pending work after process death, reboot/unlock, or upgrade.
+- Never change the destination of an existing queued event merely because pairing changed.
+
+Receiver:
+- Authenticate and validate first.
+- Transactionally persist the received item, deduplication information, and latest notification state.
+- Acknowledge durable receipt only AFTER that transaction succeeds.
+- A duplicate event or older revision must not produce a fresh alert.
+- If storage fails, return a retryable failure; do not acknowledge data that was not saved.
+- Define terminal rejection for expired, unsupported, or invalid events so the sender does not retry forever.
+
+Revision ordering governs current rendered state and removal tombstones; it must not discard distinct message content merely because that content arrives out of order. Persist each unique accepted message event once and merge it into history. An older arrival must not roll back current state, resurrect a removed notification, or generate a stale alert. Explicitly define complete eligible snapshots versus incremental message events in the protocol. If messages A and B arrive in reverse order, both must still be retained. Do not accidentally include previously ineligible off-schedule messages in an eligible snapshot.
+
+Use at-least-once transport with idempotent handling. Do not promise literal exactly-once sound/vibration: a database commit and Android notification posting cannot form one atomic transaction.
+
+Separate these statuses:
+- Waiting to send / retrying / deferred by schedule.
+- Received and saved on Pixel.
+- Submitted to Android's notification system.
+- Unable to post because permission/channel is blocked.
+- Expired / canceled / failed.
+
+“Received” does not mean the user saw or heard it. If Pixel saved an event but notifications are disabled, acknowledge storage and surface the receiver-side problem instead of making Red Magic resend endlessly.
+
+Retry with exponential backoff and jitter; promptly reconsider on real network restoration or tsnet reconnection. Use a small bounded number of concurrent sends. Empty queues should not cause repeated retry work. Scheduled background work is a recovery mechanism, not the primary path for every incoming notification.
+
+Preserve failure/expired/canceled records for diagnosis. Delivery expiry and history retention are separate. Bound payload size, queued count/bytes, and retained history, with documented defaults and visible handling of a full queue. Do not silently drop pending items just to hide an error.
+
+Reasonable starting defaults to adapt after inspection:
+- Ordinary message delivery expiry: 24 hours.
+- Transient ringing-state freshness: about 60 seconds, never extended merely because a retry occurred.
+- Delivered/error history retention: 7 days, with a bounded count/size and user-clear option.
+
+Keep deduplication/tombstone information long enough to cover the supported retry horizon. Give users a way to inspect pending/failed items and deliberately retry eligible failures without changing their identity or blindly replaying stale calls.
+
+11. RECEIVING AND DISPLAY (INITIALLY PIXEL FOLD)
+
+The receiver must have a supported running lifecycle and an actual tsnet listener while receiving is enabled.
+
+- Request Android notification-posting permission where required.
+- Receiver-only mode does not need notification-listener access merely to display forwarded items.
+- Display the originating device and app clearly, for example “Red Magic · Messages.”
+- Use Vox-owned notification channels and stable tags/IDs per source notification instance.
+- Respect Android's notification/channel/DND settings. Do not claim a posted notification was visible, audible, or read.
+- Tapping a forwarded notification should open its record inside Vox; do not pretend a foreign PendingIntent can launch the original source app action.
+- Make blocked-permission/channel state actionable.
+- Avoid one alert per historical queue entry after a long outage; show delayed/catch-up information with restrained alerting.
+- Distinguish a genuinely new message from a silent content correction or crash recovery.
+- Reconcile persisted but unrendered items after restart without an alert storm.
+
+For state updates and any supported removal:
+- Apply only the newest revision.
+- Use a higher-revision removal/tombstone to prevent an older delayed update from resurrecting a removed transient notification.
+- Do not automatically erase durable message history when the source dismisses a notification.
+- Do not add bidirectional dismissal or remote actions.
+
+12. CALL-RELATED NOTIFICATIONS
+
+Forward call-related notification information when selected by the user's rules.
+
+Handle live ringing alerts as transient:
+- Never replay a stale incoming-call alert as though the phone is currently ringing.
+- Cancel/expire the remote transient indicator when source evidence or its freshness deadline establishes it is stale.
+- Retain the captured information in history.
+- Display “missed,” “answered,” or “ended” only when source information actually supports that state.
+- Notification removal alone does not prove a call was answered or missed.
+- If the source app cannot be reliably classified, show a generic call-related notification with its source time.
+
+Precise telephony integration, answering calls, forwarding call audio, SMS transmission, and remote message replies are outside this change. Do not request extra call/SMS permissions to guess unavailable details.
+
+13. ANDROID LIFECYCLE AND BATTERY
+
+Keep one embedded connection available while notification forwarding, Taildrop receiving, or an active outgoing transfer needs it. Reuse a running stack; when a manual send is the only demand, start it once for the transfer/batch and release it afterward. Neither file reception nor manual sending may depend on notification-listener access, notification role, or the notification feature being enabled. Incoming storage readiness is independent of outgoing source readiness.
+
+Use the correct Android service/lifecycle mechanisms for the app's actual target SDK:
+- Understand the sender notification listener's system binding.
+- Do not assume the receiver inherits that lifecycle or can be started by a packet when its embedded client is stopped.
+- If a foreground service is needed, choose and document a legitimate service type and required permissions after checking current Android rules.
+- For longer user-initiated file sends, evaluate Android's user-initiated data-transfer jobs on supported versions and an appropriate supported fallback for older versions, following current start/notification/timeout requirements. Fit the existing architecture; keep all tailnet I/O in the embedded bridge. Do not require unmetered Wi-Fi by default: cellular sending is part of this feature.
+- Do not use an indefinite dataSync or shortService workaround, a silent invalid service, or a permanent wake lock.
+- Do not disable Doze globally or use frequent exact alarms/polling.
+- Offer appropriate battery-optimization guidance/exemption for Vox when useful, without making root mandatory.
+- Recover after network changes, process restart, listener reconnect, reboot, and first unlock.
+- Respect force-stop semantics; do not claim automatic recovery from an explicit force-stop without user interaction.
+
+Deep-Doze delays are acceptable. Aim for prompt normal-use and ordinary screen-off delivery, measure it, and report observations rather than inventing a fixed latency or battery percentage.
+
+14. MIGRATION FROM SMS FORWARDING
+
+Implement a versioned, idempotent migration:
+- Replace the old SMS-forwarding entry point with the new notification-forwarding UI.
+- Preserve compatible schedules/filters and unrelated settings.
+- Treat old destination phone numbers as legacy data, not as Tailscale identities.
+- Cancel legacy forwarding work/alarms and disable feature-specific receivers/services.
+- Guard legacy entry points against executing after migration, including jobs already enqueued before an upgrade.
+- Preserve legacy pending/error/history records in an explicit retired state, with a reason. Do not silently delete them or send them through either transport.
+- Never import an SMS archive into the new outbox.
+- Remove SMS-related permissions only if no other feature still needs them.
+- Do not enable the new notification path until role, enrollment, pairing, permissions, and rules are ready. Add the independent Taildrop receiving setting through an idempotent migration, defaulting it Off and requiring its own enrollment/storage readiness. Manual sending needs enrollment and readable selected source files, not incoming-folder setup or notification setup.
+- Show clear setup-required status for migrated installations.
+- Ensure one SMS notification cannot be forwarded through both the old and new mechanisms.
+
+Preserve applicationId, signing configuration, existing app data, and compatible database migrations. Do not uninstall the app, reset data, change signing certificates, or rename its package to make development easier.
+
+15. UI AND DIAGNOSTICS
+
+Fit the existing design. Present separate Notification forwarding and Receive files via Taildrop controls, plus an always-available Send files action, with shared Tailscale sign-in/status. Keep the main experience understandable:
+- Notification forwarding On/Off as the primary control within its section.
+- Mode Sender/Receiver underneath it, independent of device model.
+- Sender mode: destination-device picker, pairing/readiness state, then app selections, schedules, and existing compatible filters.
+- Receiver mode: this device's Vox node name, authorized Sender, receiving/readiness state, and notification permission guidance; no notification-sender-only filters or notification destination selector. The independent Taildrop Send files action and its device picker remain available.
+- One-time Tailscale sign-in/setup when needed, with routine connection status kept simple.
+- A synthetic connection/notification test for the selected pair.
+- Pending count, last durable receipt, and useful connection/error state.
+- History with pending, received, expired, canceled, and failed items.
+- Retry/cancel/clear controls with sensible limits.
+- Receive files via Taildrop On/Off, destination folder or chosen private inbox, this Vox node's receiving name, readiness, active progress, and file history. This section is available in either notification mode and while notification forwarding is Off.
+- Send files: select one or more files, review filenames, choose an eligible Taildrop device, and explicitly send. Provide the same flow from Android Share → Vox — Send via Taildrop. Keep it available in either notification role and with both background switches Off; show outgoing progress, per-file outcomes, and cancel/retry controls.
+- Clear permission/setup guidance for each feature, without a notification-only master switch implicitly controlling Taildrop.
+
+Keep configuration visible/editable while its feature is Off. Enabling may launch the necessary setup; do not start notification forwarding until its role's requirements are satisfied, or accept incoming files until Taildrop receiving is enabled and storage is ready. Temporary user-initiated enrollment, discovery, pairing, tests, and outgoing transfers may acquire the shared transport; release that use afterward when no feature needs it. A manual send may offer enrollment when needed without changing either background switch. File reception stays gated Off during notification-only setup and sending-only sessions. Use actual configured device names in status/history labels; Red Magic and Pixel are examples, not fixed strings throughout the app.
+
+Do not conflate “Tailscale connected,” “peer reachable,” and “Pixel accepted the event.”
+
+Keep native stack details in diagnostics rather than normal user flows. Diagnostics should provide versions, connection state, queue counts, event/transfer IDs, timestamps, and sanitized failure categories. Do not log notification bodies, message contacts, transferred-file contents/names/full paths or source content URIs, authentication URLs, auth keys, or pairing credentials by default.
+
+16. DATA PROTECTION AND DEPENDENCIES
+
+Keep notification payloads, credentials, and incoming/outgoing Taildrop staging in app-private storage. Completed received files may be exported only to the user's selected destination. Read outgoing originals without modifying or deleting them, and clean up only Vox-owned temporary copies according to the documented retention policy. Use the project's existing secure storage or maintained Android Keystore-backed encryption for sensitive persisted notification payloads/secrets and Tailscale state where supported; do not alter upstream transfer/storage semantics with invented encryption.
+
+Account for:
+- Atomic, concurrency-safe state writes.
+- Locked/unavailable key state after reboot.
+- Excluding node identity, pairing secrets, sensitive notification queues, and private incoming/outgoing Taildrop staging and sensitive transfer records from automatic device/cloud backup or transfer.
+- Avoiding duplicated node identities if an installation is restored onto another phone.
+- Explicit re-enrollment/re-pairing if credentials cannot be recovered; never silently discard the queue or regenerate identity in a loop.
+- No invented cryptography or TLS verification bypass.
+- Native Tailscale keys may be needed in process memory; do not claim Keystore makes all upstream key material permanently non-exportable.
+
+Use upstream-supported controls to disable optional client diagnostic-log uploads where supported by the pinned version. Merely silencing a local logger is not proof uploads stopped. Do not send notification content or transferred-file content/metadata, including outgoing source URIs, to analytics, crash reporting, or unrelated third-party APIs.
+
+Retain required open-source license notices and avoid unnecessary proprietary SDKs.
+
+17. MEANINGFUL VALIDATION
+
+Add focused tests for actual failure modes, using existing test conventions. At minimum cover:
+
+Rules and capture:
+- Selected/unselected app and in/out-of-schedule events.
+- A schedule crossing midnight and timezone/DST behavior.
+- Retry across a schedule boundary for both explicit policies.
+- A new message updating an existing notification key.
+- Identical reposts, group summaries, and repeated MessagingStyle history.
+- Two distinct messages containing identical text.
+- No historical burst after listener reconnect, setup, or reboot.
+- Explicit disable cancels unsent events without future surprise replay.
+
+Delivery and storage:
+- Sender crash before send and after send but before ACK processing.
+- Receiver persistence failure does not produce a success ACK.
+- Receiver crash before/after durable acceptance.
+- Lost ACK followed by retry without another visible alert.
+- Duplicate and out-of-order revisions.
+- Two different message events arriving in reverse order are both saved; state ordering does not discard unique content or revive a dismissed notification.
+- Removal before an older upsert cannot resurrect stale state.
+- Offline Pixel, queued events, sender restart, then eventual reconnect.
+- Expired ringing state never appears as a fresh incoming call.
+- Notification permission/channel denial still preserves durable receipt with truthful status.
+- Queue limits, retention, malformed/oversized payloads, and unauthenticated/wrong-destination messages.
+
+Taildrop receiving interoperability and recovery:
+- Use a stock Tailscale sender to discover both Vox node entries and transfer test files to each phone, with the receiving phones' standalone Tailscale VPN Off or absent. Test the available desktop/mobile sender platforms and state which were actually verified.
+- A sender eligible for Taildrop but not paired for notifications can send a file; it still cannot inject notification events.
+- Verify Taildrop receiving is Off by default, rejects real transfer/resume requests while Off, and cannot begin accepting merely because notification setup or an outgoing transfer starts tsnet.
+- Cover all four notification-forwarding/Taildrop-receiving switch combinations. Toggle either during activity; the other feature and active manual sends must remain functional. With both Off, the node shuts down after safe teardown only when no active outgoing transfer, temporary setup, or other implemented feature needs it.
+- Both notification Sender and Receiver modes receive files; changes to notification pairing, destination, schedules, and permissions do not affect Taildrop authorization or readiness.
+- Verify file content with a known checksum, including a large streamed transfer. Check bounded memory use and delivery of a notification during that transfer.
+- Interrupt networking, kill/restart the process, and retry/resume where upstream supports it; no truncated file is marked complete.
+- Cover duplicate filenames, intentional repeated sends, crash during export, folder change, revoked URI permission, unavailable destination, and full staging/destination storage.
+- Disable Taildrop receiving during an incoming transfer and verify cancellation/partial state, no false success, no continued untracked acceptance, and later retry behavior. An outgoing transfer must not be canceled by this switch.
+- A completed spool file survives export failure and supports Retry save; clearing history or disabling a feature does not erase user files.
+- Malformed filenames, oversized/unknown-size uploads, and unauthorized peers cannot bypass validation or storage limits.
+
+Taildrop sending and Android sharing:
+- Send from Vox to an ordinary stock Tailscale receiver and to each receiving Vox phone, with the sending phone's standalone Tailscale app absent or VPN Off. Record which recipient platforms were actually verified.
+- Share one/multiple files from a file manager and gallery; also use the in-app document picker. Cover cold launch, a new intent on an existing activity, activity recreation, duplicate ClipData/EXTRA_STREAM references, and unsupported inputs. Merely opening a share intent must not transmit.
+- Test both notification roles and all persistent switch combinations, especially both Off. A send temporarily connects and disconnects when no other demand remains. Receiving stays blocked while Off, including a real incoming attempt during an outgoing send.
+- Toggle file receiving and notification forwarding during an outgoing transfer; that transfer continues without settings changes or retargeting. Test concurrent notification delivery, enabled incoming reception, and outgoing sending with bounded resource use.
+- Verify the outgoing picker includes eligible stock recipients and is independent of notification pairing/destination. Renaming a peer does not change its identity; removing/replacing it never redirects a pending file.
+- Cover known/unknown lengths, zero-byte and large files, nonseekable/cloud-backed URIs, missing metadata, expired/revoked grants, source changes/removal, and insufficient staging space. Use checksums for completed transfers and check bounded memory.
+- Cover user cancel, network loss, offline/ineligible recipients, expired enrollment, process death during staging/sending, and an ambiguous lost completion response. Document actual upstream resume behavior and manual steps for unavailable hardware cases.
+- Multi-file partial success and Retry must preserve completed results, avoid blind retransmission, respect cancellation, and leave originals untouched. Terminal failures/dormant retry records must release temporary connection demand.
+
+Migration and platform:
+- Legacy SMS forwarding cannot execute after upgrade.
+- Legacy records and unrelated settings survive migration.
+- One-way Red Magic-to-Pixel behavior cannot echo received notifications.
+- Configure another compatible installation in either role without model-specific code. The notification Sender chooses its destination from discovered peers; the notification Receiver has no notification destination control. Both modes retain the independent Taildrop send picker.
+- Distinguish embedded Vox and standalone Tailscale nodes on the same phone. Reject incompatible/unverified destinations, and retain a paired offline selection.
+- Change destination, change role, and toggle Off/On with queued events: no retargeting, old-role leakage, automatic replay of canceled content, or loss of enrollment/settings/history.
+- Tailscale identity survives app restart/update; enrollment remains responsive.
+- Wi-Fi/cellular transitions and ordinary screen-off operation.
+- No VpnService/VPN consent path or dependency on the standalone Tailscale app.
+- If another Android VPN is present, verify it remains active and test connectivity through its applicable routing/restrictions. Avoiding the VPN slot does not automatically bypass that VPN.
+- Existing tests for unrelated automation/cooling behavior remain passing.
+
+Use synthetic notification payloads and nonsensitive file fixtures. Do not send real SMS messages or uninstall/reset a device as a shortcut.
+
+If actual phones are connected and testing is authorized, verify the intended Red Magic and Pixel roles and collect observed latency/battery evidence. Otherwise provide exact manual test steps and explicitly mark hardware/Doze/tailnet validation as not performed.
+
+18. REQUIRED DELIVERABLES AND COMPLETION STANDARD
+
+Deliver:
+- Integrated application changes, not a separate demo app.
+- Native bridge source, reproducible build instructions, and the source/rationale/tests for any minimal version-pinned Taildrop receive-control adapter or patch.
+- Database/settings migrations and retired legacy transport handling.
+- Focused tests and their actual results.
+- A setup guide: install/update both phones, enroll each Vox node, turn forwarding on, choose Sender/Receiver, select the receiver from the Sender's device picker, authorize pairing, select apps/schedules, grant role-specific permissions, and test. Show my Red Magic-to-Pixel setup as an example while documenting generic role/destination changes.
+- A Taildrop receiving guide: enable the tailnet's Send Files feature if needed, enroll each Vox node under the appropriate personal user, turn on Receive files via Taildrop, select storage, then send from a normal Tailscale client to either Vox node. Explicitly show both receiving phones with Android's Tailscale VPN Off or the standalone app absent.
+- A Taildrop sending guide: Android Share → Vox — Send via Taildrop → choose an eligible device → Send, plus the in-app Send files picker. Demonstrate a stock Tailscale recipient and a receiving Vox phone; include sending with both background switches Off and explain temporary connection use without changing those switches. Verify single and multiple files, progress/cancel/retry, and the sender's standalone Tailscale app absent or VPN Off.
+- Document independent feature switches and manual sending, same-user/untagged eligibility, URI access and staging policies, incoming/outgoing partial-transfer behavior, sender receipt versus final destination save, and unsupported offline/force-stop expectations.
+- Minimal ACL/grant guidance and concise troubleshooting for login, pairing, offline receiver, notification permissions/queues, Taildrop eligibility, outgoing source/transfer failures, and incoming storage/save failures.
+- A build artifact when possible, with exact path, variant/version, ABI coverage, and signing status.
+- A final explanation of changes, assumptions/defaults, verification completed, remaining limitations, and any genuine blockers.
+
+Use the existing signing key/configuration for an install-over update when available. If the installed app's signing key is unavailable, clearly state that an unsigned or differently signed build cannot update it normally. Do not propose data-wiping installation as the default.
+
+Keep changes focused, preserve existing functionality, and continue through implementation and verification. Do not replace the selected architecture with MultiRoute, a standalone VPN app, SMS fallback, public webhook service, or a new cloud notification platform without my explicit direction.
+
+19. PRIMARY REFERENCES TO CHECK AGAINST THE PINNED IMPLEMENTATION
+
+These are starting points; verify the relevant current APIs and repository source instead of assuming all examples match the pinned version.
+
+Tailscale:
+- Embedded tsnet overview:
+  https://tailscale.com/docs/features/tsnet
+- Server lifecycle, persistent state, Dial/Listen, and HTTPClient:
+  https://tailscale.com/docs/reference/tsnet-server-api
+- Go API documentation:
+  https://pkg.go.dev/tailscale.com/tsnet
+- Interactive login, peer identity, and the embedded node's LocalClient:
+  https://pkg.go.dev/tailscale.com/client/local
+- Taildrop eligible targets and streaming sends (verify signatures against the pinned version):
+  https://pkg.go.dev/tailscale.com/client/local#Client.FileTargets
+  https://pkg.go.dev/tailscale.com/client/local#Client.PushFile
+- Peer status/identity fields and device visibility:
+  https://pkg.go.dev/tailscale.com/ipn/ipnstate
+  https://tailscale.com/docs/concepts/device-visibility
+- Official Android client and native build patterns:
+  https://github.com/tailscale/tailscale-android
+  https://github.com/tailscale/tailscale-android/blob/main/Makefile
+- Android interface/DNS integration considerations:
+  https://pkg.go.dev/tailscale.com/feature/androidbin
+- Connection types and encrypted relay fallback:
+  https://tailscale.com/docs/reference/connection-types
+- Access-control grants:
+  https://tailscale.com/docs/features/access-control/grants
+- Logging behavior and supported opt-out:
+  https://tailscale.com/docs/features/logging
+- Taildrop behavior, prerequisites, and supported senders:
+  https://tailscale.com/docs/features/taildrop
+- Modular feature registration and per-backend extensions:
+  https://pkg.go.dev/tailscale.com/feature
+- Taildrop receiving implementation, authorization, and storage hooks:
+  https://pkg.go.dev/tailscale.com/feature/taildrop
+  https://github.com/tailscale/tailscale/blob/main/feature/taildrop/ext.go
+  https://github.com/tailscale/tailscale/blob/main/feature/taildrop/peerapi.go
+  https://github.com/tailscale/tailscale/blob/main/feature/taildrop/paths.go
+
+Android:
+- NotificationListenerService:
+  https://developer.android.com/reference/android/service/notification/NotificationListenerService
+- Notification runtime permission:
+  https://developer.android.com/develop/ui/views/notifications/notification-permission
+- Foreground-service types and restrictions:
+  https://developer.android.com/develop/background-work/services/fgs/service-types
+  https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start
+- Doze and App Standby:
+  https://developer.android.com/training/monitoring-device-state/doze-standby
+  https://source.android.com/docs/core/power/platform_mgmt
+- Sensitive notification content restrictions:
+  https://developer.android.com/about/versions/15/behavior-changes-all
+- Android Keystore and backup rules:
+  https://developer.android.com/privacy-and-security/keystore
+  https://developer.android.com/identity/data/autobackup
+- Native page-size compatibility:
+  https://developer.android.com/guide/practices/page-sizes
+- Storage Access Framework, URI grants, and directory restrictions:
+  https://developer.android.com/training/data-storage/shared/documents-files
+- Scoped file sharing and temporary URI permission lifetimes:
+  https://developer.android.com/training/secure-file-sharing
+  https://developer.android.com/training/secure-file-sharing/request-file
+- Receiving Android share intents:
+  https://developer.android.com/training/sharing/receive
+- User-initiated data-transfer jobs and current background-transfer guidance:
+  https://developer.android.com/develop/background-work/background-tasks/uidt
+
+Begin by inspecting the current Vox Automation implementation, then implement this update.
