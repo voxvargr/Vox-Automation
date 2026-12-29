@@ -7,6 +7,8 @@ public final class VoxApplication extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
+        OngoingNotification.initialize(this);
+        TranscriptRetirement.apply(this);
         if (!AutomationPrefs.get(this).contains(Forwarding.NODE_NAME)) {
             String name = ("vox-" + android.os.Build.MODEL)
                               .toLowerCase(java.util.Locale.ROOT)
@@ -19,5 +21,6 @@ public final class VoxApplication extends Application {
         }
         Forwarding.get(this);
         FileTransfers.get(this);
+        TailscaleUpdateChecker.initialize(this);
     }
 }

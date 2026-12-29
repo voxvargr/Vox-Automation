@@ -1,0 +1,56 @@
+Vox Automation - Pixel lighting dependencies
+
+Pixel lighting is an original Java implementation. The following FOSS libraries
+provide privileged process management, Android annotations and Java API support.
+Their original license texts are included beside this notice. These notices do
+not change the license terms of unrelated Vox or embedded-transport components.
+
+libsu core and service 6.0.0
+Copyright John "topjohnwu" Wu and contributors.
+Apache License, Version 2.0.
+Source: https://github.com/topjohnwu/libsu/tree/6.0.0
+License: libsu-6.0.0-LICENSE.txt
+Original: https://raw.githubusercontent.com/topjohnwu/libsu/6.0.0/LICENSE
+
+Shizuku API, provider, aidl and shared 13.1.5
+Copyright (c) 2021 RikkaW.
+MIT License.
+Source: https://github.com/RikkaApps/Shizuku-API
+License: shizuku-13.1.5-LICENSE.txt
+The published 13.1.5 POM points to the repository's LICENSE. The copied license
+is pinned to its unchanged license-file commit:
+https://raw.githubusercontent.com/RikkaApps/Shizuku-API/ffb074f10cf615ca96f2153b1aee604a50503be0/LICENSE
+
+AndroidX annotation 1.3.0
+The Android Open Source Project.
+Apache License, Version 2.0.
+Source: https://android.googlesource.com/platform/frameworks/support/
+License: androidx-annotation-APACHE-2.0.txt
+The published artifact declares the standard Apache-2.0 license. The full text
+included here is the same standard license reproduced with libsu.
+
+desugar_jdk_libs 2.1.5
+OpenJDK, Oracle America and contributors; Android/Google library adaptations.
+GNU General Public License, version 2, with the Classpath Exception, as declared
+by the published 2.1.5 POM. The exception is retained in the full license text.
+Source: https://github.com/google/desugar_jdk_libs
+Licenses: desugar-jdk-libs-2.1.5-LICENSE.txt,
+desugar-jdk-libs-ADDITIONAL-LICENSE-INFO.txt,
+desugar-jdk-libs-ASSEMBLY-EXCEPTION.txt
+The POM points to the repository's license. These texts are preserved from the
+following source snapshot; this does not claim byte-for-byte reproduction of
+the published Maven artifact from that snapshot:
+https://github.com/google/desugar_jdk_libs/tree/092407c51c3eaaaa9e46f7b7e436dc642f614064
+
+desugar_jdk_libs_configuration 2.1.5 (build dependency)
+Copyright (c) 2016, the R8 project authors.
+BSD 3-Clause License, as declared by the published 2.1.5 POM.
+Source: https://r8.googlesource.com/r8/
+License: desugar-configuration-R8-LICENSE.txt
+Original: https://r8.googlesource.com/r8/+/refs/heads/main/LICENSE
+
+License texts retrieved on 2026-10-31. The resolved AAR/JAR archives were checked
+for LICENSE/NOTICE/COPYING entries; the listed libsu, Shizuku and desugar runtime
+artifacts did not include those entries, so their official source licenses are
+provided here. The generated native/open-source-notices.txt asset remains
+independent and is not replaced by this file.

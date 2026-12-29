@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <bool name="pixel_light_privilege_provider_enabled">true</bool>
+</resources>

@@ -1,0 +1,69 @@
+VOX AUTOMATION — ADAPTIVE BRIGHTNESS PREFERENCE STARTER
+
+Purpose
+-------
+Give the implementing Codex agent a concrete, researched handoff plus usable,
+host-testable Java components for a native Android auto-brightness preference.
+The sources are Java 8 compatible and can be called from Kotlin.
+
+How to use
+----------
+1. Extract this folder into the existing Vox Automation workspace, for example
+   under docs/implementation/vox_auto_brightness_handoff.
+2. Ask Codex to read VOX_AUTO_BRIGHTNESS_CODEX_PROMPT.txt and implement it in the
+   existing app. That file is also a complete standalone copy/paste prompt.
+3. Let Codex adapt source/package locations to the existing repository. This
+   folder is a starter, not an independent Android/Gradle application.
+
+Included
+--------
+- VOX_AUTO_BRIGHTNESS_CODEX_PROMPT.txt: full implementation requirements and
+  source references.
+- src/main/java/vox/brightness/CurveWeightEngine.java: immutable pure curve math.
+- src/main/java/vox/brightness/AndroidBrightnessProbe.java: read-only root
+  capability/effective-curve discovery through the installed Android interface.
+- src/test/java/vox/brightness/: plain-JVM tests with no third-party dependency.
+- run-host-tests.py: host compile/test runner.
+- VALIDATION.txt: actual checks run and the limits of that evidence.
+- LICENSE.txt: permissive license for the original starter code.
+
+Run host tests
+--------------
+Use Python 3 and a JDK 17 or newer with the jdk.compiler module:
+
+    python run-host-tests.py
+
+The runner compiles with Java 8 API/language compatibility and uses a temporary
+build directory. Android framework classes are discovered by reflection only
+inside the Android probe. A normal computer correctly reports NOT_ANDROID;
+that is not an Android compatibility result.
+
+What is implemented versus still required
+----------------------------------------
+Implemented here: the preference-weight numerical engine; input validation;
+immutable curve storage; native-floor sampling contract; a read-only reflection
+probe; and host tests.
+
+Still required inside Vox: actual root transport and DEX/APK packaging; complete
+configuration/provenance snapshots; native minimum-curve evaluation; the
+transaction coordinator; apply/readback/live verification/restore; persistent
+ownership state; UI; automation integration; and device tests.
+
+No Android brightness configuration is written by the supplied probe. Nothing
+in this starter has been run on the user's phone. Host compilation is not a
+claim that reflection access or OEM behavior has been verified on Android.
+
+Core decisions
+--------------
+- Label the control Dimmer / Neutral / Brighter, not a guaranteed percent.
+- Use weight -100..100 and gain 2^(weight/100), so +10 is a modest baseline lift.
+- Let the native auto-brightness engine keep doing the ongoing work.
+- Apply only through finite root operations. Preserve adaptive learning.
+- Always derive from an unweighted saved baseline, never the already adjusted
+  curve.
+- Detect and respect later system changes; do not silently fight native learning.
+- Restore original override semantics as well as numerical curve data.
+- Treat a foldable's physical panels separately.
+
+The copy/paste prompt contains the complete device findings, implementation
+contract, failure cases, acceptance tests, and primary sources.

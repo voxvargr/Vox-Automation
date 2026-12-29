@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+worker-config.json
+data/
+runtime/
+*.sqlite*
+*.partial
+*.wav
+*.json.private

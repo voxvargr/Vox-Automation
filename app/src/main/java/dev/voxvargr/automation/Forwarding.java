@@ -39,6 +39,7 @@ final class Forwarding {
     static final String PAIR_STATUS = "/vox/v1/pair/status";
     static final String EVENTS = "/vox/v1/events";
     static final String RECEIPT = "/vox/v1/receipt";
+    private static final long PAIRING_LIFETIME_MS = 10 * 60_000L;
 
     interface Transport {
         boolean ready();
@@ -140,6 +141,7 @@ final class Forwarding {
                 store.meta("pair_sender",null);store.meta("pair_receiver",null);
                 store.meta("pair_offer",null);store.meta("pair_pending_sender",null);
                 store.meta("pair_pending_receiver",null);
+                store.meta("pair_direct_in",null);store.meta("pair_direct_out",null);
                 store.meta("repair_required",new JSONObject().put("reason","local_node_identity_changed")
                         .put("timeMs",System.currentTimeMillis()));
                 changed[0]=true;
@@ -155,6 +157,7 @@ final class Forwarding {
             return null;
         });
         if(changed[0]) {
+            restorePairingNotification();
             baselineRequired=true;
             failure="Vox node identity changed; pair notifications again";
             if(workSignal==null)ForwardRuntime.get(context).cancelNotificationRequests();
@@ -186,13 +189,286 @@ final class Forwarding {
 
     JSONObject pendingPair() {
         try {
+            JSONObject direct = store.meta("pair_direct_in");
+            if (direct != null && directValid(direct) && !direct.optBoolean("approved")
+                    && !direct.optBoolean("rejected")) return safePending(direct);
             JSONObject pending = store.meta("pair_pending_receiver");
             if (pending == null || pending.optBoolean("approved")
                     || pending.optLong("expiresMs") < System.currentTimeMillis()) return null;
             JSONObject safe = new JSONObject(pending.toString());
             safe.remove("token");
+            safe.put("peerName", pending.optString("senderName", pending.optString("peerId")))
+                    .put("localRole", "receiver").put("remoteRole", "sender");
             return safe;
         } catch (Exception unavailable) { return null; }
+    }
+
+    /** Direct setup never exposes the temporary credential or permanent token to the UI. */
+    String pairingStatus() {
+        if (!ready) return status();
+        try {
+            discardInvalidOutgoing();
+            JSONObject incoming = pendingPair();
+            if (incoming != null) return "Approve pairing from " + incoming.optString("peerName",
+                    incoming.optString("peerId"));
+            JSONObject outgoing = store.meta("pair_direct_out");
+            if (outgoing != null && directValid(outgoing)) return outgoing.optBoolean("submitted")
+                    ? "Waiting for approval on " + outgoing.optString("peerName", outgoing.optString("peerId"))
+                    : "Sending pairing request to " + outgoing.optString("peerName", outgoing.optString("peerId"));
+            JSONObject pair = activePair();
+            if (pair != null) return "Paired with " + pair.optString("peerName", pair.optString("peerId"));
+            JSONObject result = store.meta("pair_direct_result");
+            return result == null ? "Choose a Tailscale device to pair" : result.optString("message");
+        } catch (Exception unavailable) { return "Pairing storage is unavailable; unlock and reopen Vox"; }
+    }
+
+    boolean hasPendingPairRequest() {
+        try {
+            discardInvalidOutgoing();
+            JSONObject pending = store.meta("pair_direct_out");
+            return pending != null && directValid(pending);
+        } catch (Exception unavailable) { return false; }
+    }
+
+    boolean hasPairingSession() {
+        if (hasPendingPairRequest()) return true;
+        try {
+            JSONObject incoming = store.meta("pair_direct_in");
+            return incoming != null && directValid(incoming);
+        } catch (Exception unavailable) { return false; }
+    }
+
+    long pairingNextWakeupMs() {
+        try {
+            discardInvalidOutgoing();
+            JSONObject pending = store.meta("pair_direct_out");
+            if (pending != null) return Math.min(pending.optLong("expiresMs"),
+                    System.currentTimeMillis() + 3_000L);
+            pending = store.meta("pair_direct_in");
+            return pending == null || !directValid(pending)
+                    ? 0 : pending.optLong("expiresMs");
+        } catch (Exception unavailable) { return 0; }
+    }
+
+    void restorePairingNotification() {
+        if (workSignal != null) return;
+        JSONObject pending = pendingPair();
+        if (pending == null) PairingNotifications.clear(context);
+        else PairingNotifications.show(context, pending);
+    }
+
+    synchronized void cancelPairRequest() throws Exception {
+        requireReady();
+        store.meta("pair_direct_out", null);
+        pairingResult("Pairing request canceled");
+        wake();
+    }
+
+    /** Save before sending so a lost response retries the same request instead of prompting twice. */
+    Reply requestPair(String peerId, String name, Transport transport) throws Exception {
+        requireReady();
+        String role = mode();
+        if (!validRole(role)) return reply(409, "choose_sender_or_receiver");
+        if (peerId == null || peerId.isEmpty() || peerId.length() > 256)
+            return reply(400, "select_specific_device");
+        String self = localStableId();
+        if (self.isEmpty() || self.equals(peerId)) return reply(409, "connection_identity_not_ready");
+        JSONObject incoming = pendingPair();
+        if (incoming != null) return reply(409, "another_pairing_pending");
+        String configurationPeer = prefs.getString(PEER, "");
+        JSONObject existing = store.meta("pair_direct_out");
+        if (existing != null && directValid(existing) && peerId.equals(existing.optString("peerId"))) {
+            return pollDirectPair(transport, existing);
+        }
+        if (existing != null && directValid(existing)) return reply(409, "another_pairing_pending");
+        Reply caps = transport.request(peerId, CAPS, "", "{}", 8_000);
+        if (caps.status != 200) return reply(409, "selected_device_unavailable_or_not_vox");
+        JSONObject capability = new JSONObject(caps.body);
+        if (capability.optInt("directPairing") != 2) return reply(409, "update_vox_on_selected_device");
+        String remoteRole = capability.optString("role");
+        if (!opposite(role).equals(remoteRole)) return reply(409, "choose_opposite_role_on_selected_device");
+        String installation = capability.optString("installationId");
+        UUID.fromString(installation);
+        JSONObject pending;
+        synchronized (this) {
+            if (!role.equals(mode()) || !self.equals(localStableId())
+                    || !configurationPeer.equals(prefs.getString(PEER, ""))) return reply(409, "pairing_configuration_changed");
+            if (pendingPair() != null || hasPendingPairRequest()) return reply(409, "another_pairing_pending");
+            pending = new JSONObject().put("requestId", UUID.randomUUID().toString())
+                .put("peerId", peerId).put("peerName", ForwardCapture.text(name, 180))
+                .put("peerInstallationId", installation).put("localRole", role)
+                .put("remoteRole", remoteRole).put("localStableId", self)
+                .put("configurationPeer", configurationPeer)
+                .put("credential", ForwardProtocol.credential()).put("submitted", false)
+                .put("expiresMs", System.currentTimeMillis() + PAIRING_LIFETIME_MS);
+            store.meta("pair_direct_out", pending);
+            store.meta("pair_direct_result", null);
+        }
+        wake();
+        return pollDirectPair(transport, pending);
+    }
+
+    synchronized void approvePair(String requestId) throws Exception {
+        requireReady();
+        JSONObject direct = store.meta("pair_direct_in");
+        if (direct == null || !requestId.equals(direct.optString("requestId"))) {
+            JSONObject legacy = pendingPair();
+            if (legacy == null || !requestId.equals(legacy.optString("requestId")))
+                throw new IllegalStateException("Pairing request is no longer waiting");
+            approvePair();
+            restorePairingNotification();
+            return;
+        }
+        store.transaction(() -> {
+            JSONObject pending = store.meta("pair_direct_in");
+            if (pending == null || !requestId.equals(pending.optString("requestId"))
+                    || !directValid(pending) || pending.optBoolean("rejected") || pending.optBoolean("approved"))
+                throw new IllegalStateException("Pairing request expired or changed");
+            String token = ForwardProtocol.credential();
+            String pairId = UUID.randomUUID().toString();
+            activateDirectPair(pending, pairId, token);
+            pending.put("approved", true).put("token", token).put("pairId", pairId);
+            pending.put("configurationPeer", pending.getString("peerId"));
+            store.meta("pair_direct_in", pending);
+            store.meta("pair_direct_out", null);
+            return null;
+        });
+        restorePairingNotification();
+        pairActivated();
+    }
+
+    synchronized void rejectPair(String requestId) throws Exception {
+        requireReady();
+        JSONObject pending = store.meta("pair_direct_in");
+        if (pending != null && requestId.equals(pending.optString("requestId"))
+                && directValid(pending) && !pending.optBoolean("approved")) {
+            pending.put("rejected", true);
+            store.meta("pair_direct_in", pending);
+        } else {
+            JSONObject legacy = store.meta("pair_pending_receiver");
+            if (legacy == null || !requestId.equals(legacy.optString("requestId"))
+                    || legacy.optBoolean("approved")) throw new IllegalStateException("Pairing request changed");
+            store.meta("pair_pending_receiver", null);
+            store.meta("pair_offer", null);
+        }
+        restorePairingNotification();
+        wake();
+    }
+
+    private boolean directValid(JSONObject pending) throws Exception {
+        return pending.optLong("expiresMs") > System.currentTimeMillis()
+                && pending.optString("localRole").equals(mode())
+                && !pending.optString("localStableId").isEmpty()
+                && pending.optString("localStableId").equals(localStableId())
+                && pending.optString("configurationPeer").equals(prefs.getString(PEER, ""));
+    }
+
+    private synchronized void discardInvalidOutgoing() throws Exception {
+        JSONObject pending = store.meta("pair_direct_out");
+        if (pending != null && !directValid(pending)) {
+            store.meta("pair_direct_out", null);
+            pairingResult("Pairing expired or configuration changed; choose the device again");
+        }
+    }
+
+    private JSONObject safePending(JSONObject pending) throws Exception {
+        JSONObject safe = new JSONObject(pending.toString());
+        safe.remove("credential");
+        safe.remove("token");
+        return safe;
+    }
+
+    private static boolean validRole(String role) { return "sender".equals(role) || "receiver".equals(role); }
+    private static String opposite(String role) { return "sender".equals(role) ? "receiver" : "sender"; }
+
+    private void pairingResult(String message) throws Exception {
+        store.meta("pair_direct_result", new JSONObject().put("message", message));
+    }
+
+    private void activateDirectPair(JSONObject pending, String pairId, String token) throws Exception {
+        String role = pending.getString("localRole");
+        store.cancelPending("notification_pair_replaced");
+        if (!prefs.edit().putString(PEER, pending.getString("peerId"))
+                .putString(PEER_NAME, pending.optString("peerName", pending.getString("peerId"))).commit())
+            throw new IllegalStateException("Pairing destination could not be saved");
+        store.meta("pair_" + role, new JSONObject().put("id", pairId)
+                .put("peerId", pending.getString("peerId"))
+                .put("peerInstallationId", pending.getString("peerInstallationId"))
+                .put("peerName", pending.optString("peerName", pending.getString("peerId")))
+                .put("localStableId", pending.getString("localStableId"))
+                .put("token", token).put("createdMs", System.currentTimeMillis()));
+        store.meta("repair_required", null);
+        store.meta("pair_direct_result", null);
+    }
+
+    private void pairActivated() {
+        baselineRequired = true;
+        if (workSignal == null) {
+            ForwardRuntime.get(context).cancelNotificationRequests();
+            RedMagicNotificationListener.refreshForwardingBaseline();
+        }
+        wake();
+    }
+
+    private Reply pollDirectPair(Transport transport, JSONObject pending) throws Exception {
+        String requestId = pending.getString("requestId");
+        String peer = pending.getString("peerId");
+        synchronized (this) {
+            JSONObject current = store.meta("pair_direct_out");
+            if (current == null || !requestId.equals(current.optString("requestId")))
+                return reply(409, "pairing_configuration_changed");
+            if (!directValid(pending)) {
+                store.meta("pair_direct_out", null);
+                pairingResult("Pairing expired or configuration changed; choose the device again");
+                return reply(410, "pairing_expired_or_changed");
+            }
+        }
+        boolean submitted = pending.optBoolean("submitted");
+        JSONObject body = new JSONObject().put("pairingVersion", 2).put("requestId", requestId)
+                .put("installationId", installationId).put("role", pending.getString("localRole"))
+                .put("targetInstallationId", pending.getString("peerInstallationId"));
+        Reply response = transport.request(peer, submitted ? PAIR_STATUS : PAIR,
+                "Direct " + pending.getString("credential"), body.toString(), 8_000);
+        synchronized (this) {
+        JSONObject current = store.meta("pair_direct_out");
+        if (current == null || !requestId.equals(current.optString("requestId"))
+                || !directValid(current))
+            return reply(409, "pairing_configuration_changed");
+        if (response.status == 202) {
+            JSONObject result = new JSONObject(response.body);
+            if (!requestId.equals(result.optString("requestId"))) return reply(403, "pairing_response_mismatch");
+            boolean saved = store.transaction(() -> {
+                JSONObject live = store.meta("pair_direct_out");
+                if (live == null || !requestId.equals(live.optString("requestId")) || !directValid(live)) return false;
+                live.put("submitted", true);
+                store.meta("pair_direct_out", live);
+                return true;
+            });
+            if (!saved) return reply(409, "pairing_configuration_changed");
+        } else if (response.status == 200) {
+            JSONObject result = new JSONObject(response.body);
+            if (!requestId.equals(result.optString("requestId"))
+                    || !current.getString("peerInstallationId").equals(result.optString("installationId"))
+                    || !current.getString("remoteRole").equals(result.optString("role"))
+                    || !result.optString("token").matches("[0-9a-f]{64}"))
+                return reply(403, "pairing_response_mismatch");
+            UUID.fromString(result.getString("pairId"));
+            boolean saved = store.transaction(() -> {
+                JSONObject live = store.meta("pair_direct_out");
+                if (live == null || !requestId.equals(live.optString("requestId")) || !directValid(live)) return false;
+                activateDirectPair(live, result.getString("pairId"), result.getString("token"));
+                store.meta("pair_direct_out", null);
+                return true;
+            });
+            if (!saved) return reply(409, "pairing_configuration_changed");
+            pairActivated();
+        } else if (response.status >= 400 && response.status < 500) {
+            store.meta("pair_direct_out", null);
+            pairingResult(response.status == 403 ? "Pairing declined or no longer authorized"
+                    : "Pairing could not finish; check the other device and choose it again");
+        }
+        return response;
+        }
     }
 
     void approvePair() throws Exception {
@@ -229,6 +505,7 @@ final class Forwarding {
             cancelAll("destination_changed");
             store.meta("pair_sender", null);
             store.meta("pair_pending_sender", null);
+            store.meta("pair_direct_out", null);
         }
         prefs.edit().putString(PEER, peerId).putString(PEER_NAME,
                 ForwardCapture.text(name, 180)).commit();
@@ -263,6 +540,9 @@ final class Forwarding {
 
     Reply pollPair(Transport transport) throws Exception {
         requireReady();
+        restorePairingNotification();
+        JSONObject direct = store.meta("pair_direct_out");
+        if (direct != null) return pollDirectPair(transport, direct);
         JSONObject pending = store.meta("pair_pending_sender");
         if (pending == null) return reply(404, "no_pending_pairing");
         if (pending.getLong("expiresMs") < System.currentTimeMillis()) {
@@ -306,6 +586,10 @@ final class Forwarding {
         store.meta("pair_offer", null);
         store.meta("pair_pending_receiver", null);
         store.meta("pair_pending_sender", null);
+        store.meta("pair_direct_in", null);
+        store.meta("pair_direct_out", null);
+        store.meta("pair_direct_result", null);
+        restorePairingNotification();
         wake();
     }
 
@@ -364,6 +648,15 @@ final class Forwarding {
                 JSONObject previous = store.meta("configuration");
                 JSONObject current = new JSONObject().put("mode", mode())
                         .put("peer", prefs.getString(PEER, "")).put("enabled", prefs.getBoolean(ENABLED, false));
+                synchronized (this) {
+                    for (String key : new String[]{"pair_direct_in", "pair_direct_out"}) {
+                        JSONObject direct = store.meta(key);
+                        if (direct != null && !directValid(direct)) {
+                            store.meta(key, null);
+                        }
+                    }
+                    restorePairingNotification();
+                }
                 if (!prefs.getBoolean(ENABLED, false)) cancelAll("forwarding_disabled");
                 else if (previous != null && (!previous.optString("mode").equals(mode())
                         || !previous.optString("peer").equals(prefs.getString(PEER, "")))) {
@@ -626,30 +919,120 @@ final class Forwarding {
     Reply test(Transport transport) throws Exception {
         requireReady();
         JSONObject pair = activePair();
-        if (!"sender".equals(mode()) || pair == null || !prefs.getBoolean(ENABLED, false)) {
-            return reply(409, "notification_pair_not_ready");
+        boolean enabled = prefs.getBoolean(ENABLED, false);
+        if ("receiver".equals(mode())) {
+            String notificationError = notifications.readiness();
+            JSONObject result = new JSONObject().put("kind", "receiver_readiness")
+                    .put("paired", pair != null).put("peerName", pair == null ? "" : pair.optString("peerName", pair.optString("peerId")))
+                    .put("forwardingEnabled", enabled).put("notificationError", notificationError)
+                    .put("localOnly", true);
+            if (pair == null) result.put("error", "notification_pair_missing");
+            else if (!enabled) result.put("error", "notification_forwarding_disabled");
+            return new Reply(pair == null || !enabled ? 409 : notificationError.isEmpty() ? 200 : 403, result.toString());
         }
+        if (!"sender".equals(mode())) return reply(409, "choose_sender_or_receiver");
+        if (pair == null) return reply(409, "notification_pair_missing");
+        if (!enabled) return reply(409, "notification_forwarding_disabled");
+        String peerName = pair.optString("peerName", pair.getString("peerId"));
         JSONObject event = envelope(UUID.randomUUID().toString(), 1, "test",
                 new JSONObject().put("package", context.getPackageName()).put("appLabel", "Vox connection test")
                         .put("title", "Synthetic forwarding test").put("text", "The selected Vox receiver saved this test."),
                 pair, System.currentTimeMillis());
-        store.insert(event, "out", pair.getString("peerId"), pair.getString("id"), "pending");
+        String eventId = event.getString("eventId");
+        Reply prepared = store.transaction(() -> {
+            if (!testPairCurrent(pair)) return reply(409, "test_configuration_changed");
+            if (!store.hasRoom(event.toString().getBytes(StandardCharsets.UTF_8).length)) return reply(503, "test_queue_full");
+            // Insert directly as sending: the ordinary delivery worker must not send this explicit test too.
+            if (!store.insert(event, "out", pair.getString("peerId"), pair.getString("id"), "sending"))
+                return reply(409, "test_event_conflict");
+            return null;
+        });
+        if (prepared != null) return prepared;
         // Test is explicit and bypasses source-app rules, while retaining identity, durable receipt and feature gate.
-        store.mark(event.getString("eventId"), "sending", "", 0, 1);
         try {
-            Reply result = transport.request(pair.getString("peerId"), EVENTS, "Bearer " + pair.getString("token"),
+            Reply accepted = transport.request(pair.getString("peerId"), EVENTS, "Bearer " + pair.getString("token"),
                     event.toString(), 12_000);
-            JSONObject response = new JSONObject(result.body);
-            store.mark(event.getString("eventId"), result.status == 200 && response.optBoolean("durable")
-                    ? "received" : "failed", result.status == 200 ? "" : "test_not_accepted", 0, 1);
-            return result;
+            if (accepted.status != 200) {
+                String error = "test_not_accepted";
+                try { error = new JSONObject(accepted.body).optString("error", error); }
+                catch (Exception malformed) { /* Preserve the unsuccessful status without claiming receipt. */ }
+                return failedTest(eventId, pair, accepted.status, error);
+            }
+            final JSONObject response;
+            try { response = new JSONObject(accepted.body); }
+            catch (Exception malformed) { return failedTest(eventId, pair, 502, "test_ack_malformed"); }
+            if (!eventId.equals(response.optString("eventId")))
+                return failedTest(eventId, pair, 502, "test_ack_event_mismatch");
+            if (!Boolean.TRUE.equals(response.opt("durable")))
+                return failedTest(eventId, pair, 502, "test_ack_not_durable");
+            String renderStatus = testRenderStatus(response.optString("renderStatus"));
+            String notificationError = "";
+            // One status-only request may establish posting state. A lost status response cannot undo the durable ACK.
+            try {
+                Reply receipt = transport.request(pair.getString("peerId"), RECEIPT, "Bearer " + pair.getString("token"),
+                        new JSONObject().put("eventId", eventId).toString(), 3_000);
+                JSONObject status = new JSONObject(receipt.body);
+                if (receipt.status == 200 && Boolean.TRUE.equals(status.opt("durable"))
+                        && eventId.equals(status.optString("eventId"))) {
+                    renderStatus = testRenderStatus(status.optString("renderStatus"));
+                    if ("blocked".equals(renderStatus)) notificationError = status.optString("notificationError");
+                }
+            } catch (Exception unavailable) { /* The original event was already durably acknowledged. */ }
+            if (!finishTest(eventId, pair, "received", renderStatus, true))
+                return reply(409, "test_configuration_changed");
+            JSONObject result = new JSONObject().put("kind", "notification_test").put("eventId", eventId)
+                    .put("durable", true).put("peerName", peerName).put("renderStatus", renderStatus);
+            if (!notificationError.isEmpty()) result.put("notificationError", notificationError);
+            return new Reply(200, result.toString());
         } catch (Exception unavailable) {
-            store.mark(event.getString("eventId"), "failed", "test_network_or_ack_unavailable", 0, 1);
-            throw unavailable;
+            return failedTest(eventId, pair, 503, "test_network_or_ack_unavailable");
+        }
+    }
+
+    private boolean testPairCurrent(JSONObject expected) throws Exception {
+        JSONObject actual = activePair();
+        return "sender".equals(mode()) && prefs.getBoolean(ENABLED, false) && actual != null
+                && expected.getString("id").equals(actual.optString("id"))
+                && expected.getString("peerId").equals(actual.optString("peerId"))
+                && ForwardProtocol.equalSecret(expected.getString("token"), actual.optString("token"));
+    }
+
+    private boolean finishTest(String eventId, JSONObject pair, String state, String error, boolean received) throws Exception {
+        return store.transaction(() -> {
+            ForwardStore.Row row = store.event(eventId);
+            if (row == null || "canceled".equals(row.state)) return false;
+            if (!testPairCurrent(pair) || !row.pair.equals(pair.getString("id")) || !"sending".equals(row.state)) {
+                if ("pending".equals(row.state) || "sending".equals(row.state) || "deferred".equals(row.state))
+                    store.mark(eventId, "canceled", "test_configuration_changed", 0, row.attempts);
+                return false;
+            }
+            store.mark(eventId, state, error, 0, 1);
+            if (received) store.meta("last_receipt", new JSONObject().put("eventId", eventId)
+                    .put("timeMs", System.currentTimeMillis()));
+            return true;
+        });
+    }
+
+    private Reply failedTest(String eventId, JSONObject pair, int status, String error) throws Exception {
+        if (!finishTest(eventId, pair, "failed", error, false)) return reply(409, "test_configuration_changed");
+        return new Reply(status >= 400 && status < 600 ? status : 502,
+                new JSONObject().put("kind", "notification_test").put("eventId", eventId).put("durable", false)
+                        .put("peerName", pair.optString("peerName", pair.optString("peerId"))).put("error", error).toString());
+    }
+
+    private static String testRenderStatus(String state) {
+        switch (state) {
+            case "posted": case "blocked": case "received": case "saved": case "previously_saved":
+            case "older_revision_saved": case "pending_render": return state;
+            default: return "unknown";
         }
     }
 
     Reply receive(String peerId, String path, String authorization, String body) {
+        return receive(peerId, peerId, path, authorization, body);
+    }
+
+    Reply receive(String peerId, String peerName, String path, String authorization, String body) {
         if (!ready) return reply(503, "private_storage_unavailable");
         if (peerId == null || peerId.isEmpty()) return reply(403, "peer_identity_required");
         if (body == null || body.getBytes(StandardCharsets.UTF_8).length > ForwardProtocol.MAX_BYTES) {
@@ -658,9 +1041,14 @@ final class Forwarding {
         try {
             if (CAPS.equals(path)) return new Reply(200, new JSONObject().put("version", ForwardProtocol.VERSION)
                     .put("receiver", "receiver".equals(mode())).put("receivingEnabled", prefs.getBoolean(ENABLED, false))
+                    .put("directPairing", 2).put("role", mode())
                     .put("installationId", installationId).put("name", nodeName()).toString());
             JSONObject input = new JSONObject(body);
-            if (PAIR.equals(path) || PAIR_STATUS.equals(path)) return receivePair(peerId, path, authorization, input);
+            if (PAIR.equals(path) || PAIR_STATUS.equals(path)) {
+                if (input.optInt("pairingVersion") == 2)
+                    return receiveDirectPair(peerId, peerName, path, authorization, input);
+                return receivePair(peerId, path, authorization, input);
+            }
             if (!EVENTS.equals(path) && !RECEIPT.equals(path)) return reply(404, "unknown_endpoint");
             JSONObject pair = store.meta("pair_receiver");
             if (!"receiver".equals(mode()) || !prefs.getBoolean(ENABLED, false)) return reply(409, "receiving_disabled");
@@ -671,8 +1059,10 @@ final class Forwarding {
             }
             if (RECEIPT.equals(path)) {
                 ForwardStore.Row row = store.event(input.optString("eventId"));
-                if (row == null || !row.peer.equals(peerId)) return reply(404, "receipt_unknown");
-                return durableReply(row.id, row.state);
+                if (row == null || !row.peer.equals(peerId) || !row.pair.equals(pair.getString("id")))
+                    return reply(404, "receipt_unknown");
+                return new Reply(200, new JSONObject(durableReply(row.id, row.state).body)
+                        .put("notificationError", "blocked".equals(row.state) ? row.error : "").toString());
             }
             long now = System.currentTimeMillis();
             try { ForwardProtocol.validate(input, now); }
@@ -724,6 +1114,87 @@ final class Forwarding {
             if (newest[0]) executor.execute(() -> { try { reconcileRendering(); } catch (Exception unavailable) { storageFailure(); } });
             return accepted;
         } catch (Exception unavailable) { return reply(503, "durable_storage_failed"); }
+    }
+
+    private synchronized Reply receiveDirectPair(String peer, String peerName, String path,
+                                                 String authorization, JSONObject input) throws Exception {
+        long now = System.currentTimeMillis();
+        String self = localStableId();
+        if (!validRole(mode()) || self.isEmpty() || self.equals(peer))
+            return reply(409, "choose_role_and_connect_vox");
+        if (input.optInt("version", ForwardProtocol.VERSION) != ForwardProtocol.VERSION)
+            return reply(426, "unsupported_version");
+        String requestId = input.optString("requestId");
+        String remoteInstallation = input.optString("installationId");
+        String remoteRole = input.optString("role");
+        if (requestId.length() != 36 || remoteInstallation.length() != 36
+                || authorization == null || !authorization.matches("Direct [0-9a-f]{64}"))
+            return reply(400, "invalid_pairing_request");
+        try { UUID.fromString(requestId); UUID.fromString(remoteInstallation); }
+        catch (IllegalArgumentException invalid) { return reply(400, "invalid_pairing_request"); }
+        if (!installationId.equals(input.optString("targetInstallationId")))
+            return reply(403, "target_installation_changed");
+        if (!opposite(mode()).equals(remoteRole)) return reply(409, "opposite_role_required");
+        JSONObject pending = store.meta("pair_direct_in");
+        boolean same = pending != null && requestId.equals(pending.optString("requestId"));
+        if (same) {
+            if (!peer.equals(pending.optString("peerId"))
+                    || !remoteInstallation.equals(pending.optString("peerInstallationId"))
+                    || !remoteRole.equals(pending.optString("remoteRole"))
+                    || !ForwardProtocol.equalSecret("Direct " + pending.optString("credential"), authorization))
+                return reply(403, "pairing_request_mismatch");
+            if (!directValid(pending)) {
+                restorePairingNotification();
+                return reply(410, "pairing_expired_or_changed");
+            }
+            if (pending.optBoolean("rejected")) return reply(403, "pairing_declined");
+            if (pending.optBoolean("approved")) {
+                JSONObject active = activePair();
+                if (active == null || !active.optString("id").equals(pending.optString("pairId"))
+                        || !ForwardProtocol.equalSecret(active.optString("token"), pending.optString("token")))
+                    return reply(403, "pairing_revoked_or_replaced");
+                return new Reply(200, new JSONObject().put("requestId", requestId)
+                        .put("pairId", pending.getString("pairId")).put("installationId", installationId)
+                        .put("role", mode()).put("token", pending.getString("token")).toString());
+            }
+            return new Reply(202, new JSONObject().put("requestId", requestId)
+                    .put("state", "device_approval_required").toString());
+        }
+        if (!PAIR.equals(path)) return reply(404, "pairing_request_unknown");
+        if (pending != null && directValid(pending) && !pending.optBoolean("approved")
+                && !pending.optBoolean("rejected")) return reply(409, "another_pairing_pending");
+        JSONObject outgoing = store.meta("pair_direct_out");
+        if (outgoing != null && directValid(outgoing)) return reply(409, "another_pairing_pending");
+        if (pendingPair() != null) return reply(409, "another_pairing_pending");
+        JSONObject history = store.meta("pair_direct_seen");
+        JSONArray seen = history == null ? new JSONArray() : history.optJSONArray("requests");
+        if (seen == null) seen = new JSONArray();
+        JSONArray retained = new JSONArray();
+        for (int index = Math.max(0, seen.length() - 127); index < seen.length(); index++) {
+            JSONObject previous = seen.optJSONObject(index);
+            if (previous == null || previous.optLong("expiresMs") <= now) continue;
+            if (requestId.equals(previous.optString("requestId"))) return reply(409, "pairing_request_already_used");
+            retained.put(previous);
+        }
+        if (now - lastPairAttempt > 60_000L) { pairAttempts = 0; lastPairAttempt = now; }
+        if (++pairAttempts > 6) return reply(429, "pairing_rate_limited");
+        retained.put(new JSONObject().put("requestId", requestId).put("expiresMs", now + 24 * 60 * 60_000L));
+        JSONObject admitted = new JSONObject().put("requestId", requestId).put("peerId", peer)
+                .put("peerName", ForwardCapture.text(peerName == null || peerName.isEmpty() ? peer : peerName, 180))
+                .put("peerInstallationId", remoteInstallation).put("remoteRole", remoteRole)
+                .put("localRole", mode()).put("localStableId", self)
+                .put("configurationPeer", prefs.getString(PEER, ""))
+                .put("credential", authorization.substring("Direct ".length()))
+                .put("expiresMs", now + PAIRING_LIFETIME_MS).put("approved", false).put("rejected", false);
+        store.transaction(() -> {
+            store.meta("pair_direct_seen", new JSONObject().put("requests", retained));
+            store.meta("pair_direct_in", admitted);
+            return null;
+        });
+        restorePairingNotification();
+        wake();
+        return new Reply(202, new JSONObject().put("requestId", requestId)
+                .put("state", "device_approval_required").toString());
     }
 
     private synchronized Reply receivePair(String peer, String path, String authorization, JSONObject input)

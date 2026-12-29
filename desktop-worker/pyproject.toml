@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vox-call-worker"
+version = "0.1.2"
+description = "Local-first durable call transcription worker for Vox Automation"
+requires-python = ">=3.11"
+dependencies = []
+license = "GPL-3.0-or-later"
+
+[project.scripts]
+vox-call-worker = "vox_call_worker.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["vox_call_worker*"]

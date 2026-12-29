@@ -13,6 +13,7 @@ import android.os.PersistableBundle;
 /** Android 14+ user-initiated jobs; scheduled only by an explicit visible Send/Retry action. */
 @android.annotation.TargetApi(34)
 public final class TransferJobService extends JobService {
+    private final java.util.concurrent.ConcurrentHashMap<Integer, JobParameters> active = new java.util.concurrent.ConcurrentHashMap<>();
     static void schedule(Context context, String batch) {
         if (android.os.Build.VERSION.SDK_INT < 34) throw new IllegalStateException("User-initiated transfer jobs require Android 14 or newer.");
         PersistableBundle extras = new PersistableBundle(); extras.putString(FileTransfers.EXTRA_BATCH, batch);
@@ -35,13 +36,19 @@ public final class TransferJobService extends JobService {
         String batch = parameters.getExtras().getString(FileTransfers.EXTRA_BATCH);
         if (batch == null) return false;
         FileTransfers transfers = FileTransfers.get(this);
-        setNotification(parameters, jobId(batch), transfers.progressNotification(batch), JOB_END_NOTIFICATION_POLICY_REMOVE);
+        OngoingNotification.startJob(this, parameters, transfers.progressNotification(batch));
+        active.put(parameters.getJobId(), parameters);
         transfers.io.execute(() -> {
-            transfers.runBatch(batch, () -> {
-                try { setNotification(parameters, jobId(batch), transfers.progressNotification(batch), JOB_END_NOTIFICATION_POLICY_REMOVE); }
-                catch (RuntimeException ignored) { }
-            });
-            jobFinished(parameters, false);
+            try {
+                transfers.runBatch(batch, () -> {
+                    try { OngoingNotification.updateJob(this, parameters, transfers.progressNotification(batch)); }
+                    catch (RuntimeException ignored) { }
+                });
+            } finally {
+                active.remove(parameters.getJobId(), parameters);
+                OngoingNotification.finishJob(this, parameters);
+                jobFinished(parameters, false);
+            }
         });
         return true;
     }
@@ -49,7 +56,19 @@ public final class TransferJobService extends JobService {
     @Override public boolean onStopJob(JobParameters parameters) {
         String batch = parameters.getExtras().getString(FileTransfers.EXTRA_BATCH);
         if (batch != null) FileTransfers.get(this).cancelBatch(batch);
+        active.remove(parameters.getJobId());
+        OngoingNotification.stopJob(this, parameters);
         // A user stop is never an authorization to silently retransmit.
         return false;
+    }
+
+    @Override public void onDestroy() {
+        for (JobParameters parameters : active.values()) {
+            String batch = parameters.getExtras().getString(FileTransfers.EXTRA_BATCH);
+            if (batch != null) FileTransfers.get(this).cancelBatch(batch);
+            OngoingNotification.finishJob(this, parameters);
+        }
+        active.clear();
+        super.onDestroy();
     }
 }

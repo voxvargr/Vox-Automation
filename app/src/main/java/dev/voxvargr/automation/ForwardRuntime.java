@@ -147,7 +147,7 @@ final class ForwardRuntime implements Forwarding.Transport {
     }
     private boolean persistentRequested() {
         return AutomationPrefs.get(context).getBoolean(Forwarding.ENABLED, false)
-            || files().receiveEnabled();
+            || files().receiveEnabled() || forwarding().hasPairingSession();
     }
     private void restoreDemands() {
         boolean notifications = AutomationPrefs.get(context).getBoolean(Forwarding.ENABLED, false);
@@ -164,12 +164,17 @@ final class ForwardRuntime implements Forwarding.Transport {
             demands.add("receiving");
         else
             demands.remove("receiving");
+        forwarding().restorePairingNotification();
         synchronizeNode();
         wake();
     }
     private void synchronizeNode() {
         if (Build.VERSION.SDK_INT < 26)
             return;
+        if (forwarding().hasPairingSession())
+            demands.add("pairing");
+        else
+            demands.remove("pairing");
         if (demands.isEmpty()) {
             if (startupRetry != null) {
                 startupRetry.cancel(false);
@@ -189,11 +194,17 @@ final class ForwardRuntime implements Forwarding.Transport {
         boolean persistentOnly = true;
         for (String demand : demands)
             if (!demand.equals("notifications") && !demand.equals("receiving")
-                && !demand.equals("setup")) {
+                && !demand.equals("setup") && !demand.equals("pairing")) {
                 persistentOnly = false;
                 break;
             }
         if (persistentOnly && !ForwardConnectionService.isRunning()) {
+            NativeTransport old = node;
+            node = null;
+            connected = false;
+            authUrl = "";
+            if (old != null) old.close();
+            unregisterNetwork();
             status = "Starting background connection";
             return;
         }
@@ -233,12 +244,13 @@ final class ForwardRuntime implements Forwarding.Transport {
                                      .put("enabled", files().receiveEnabled())
                                      .put("storageReady", files().storageReady());
             node.command(receive.toString());
-            boolean receiver =
-                "receiver".equals(AutomationPrefs.get(context).getString(Forwarding.MODE, ""));
+            String role = AutomationPrefs.get(context).getString(Forwarding.MODE, "");
+            boolean selectedRole = "receiver".equals(role) || "sender".equals(role);
             boolean enabled = AutomationPrefs.get(context).getBoolean(Forwarding.ENABLED, false);
             node.command(new JSONObject()
                              .put("op", "listen")
-                             .put("enabled", receiver && (enabled || demands.contains("setup")))
+                             .put("enabled", selectedRole && (enabled || demands.contains("setup")
+                                     || demands.contains("pairing")))
                              .toString());
         } catch (Exception | LinkageError error) {
             status = "Connection unavailable (" + error.getClass().getSimpleName() + ")";
@@ -308,6 +320,44 @@ final class ForwardRuntime implements Forwarding.Transport {
             throw failure;
         }
     }
+    String callRequest(String requestJson, int ownedFd) throws Exception {
+        NativeTransport current;
+        try {
+            current = owner.submit(() -> node).get(30, TimeUnit.SECONDS);
+        } catch (Exception failure) {
+            if (ownedFd >= 0) android.os.ParcelFileDescriptor.adoptFd(ownedFd).close();
+            throw failure;
+        }
+        if (current == null) {
+            if (ownedFd >= 0) android.os.ParcelFileDescriptor.adoptFd(ownedFd).close();
+            throw new IllegalStateException("not_connected");
+        }
+        try {
+            return current.callRequest(requestJson, ownedFd);
+        } catch (RuntimeException | LinkageError failure) {
+            if (ownedFd >= 0) android.os.ParcelFileDescriptor.adoptFd(ownedFd).close();
+            throw failure;
+        }
+    }
+    String chatRequest(String requestJson, int ownedFd) throws Exception {
+        NativeTransport current;
+        try {
+            current = owner.submit(() -> node).get(30, TimeUnit.SECONDS);
+        } catch (Exception failure) {
+            if (ownedFd >= 0) android.os.ParcelFileDescriptor.adoptFd(ownedFd).close();
+            throw failure;
+        }
+        if (current == null) {
+            if (ownedFd >= 0) android.os.ParcelFileDescriptor.adoptFd(ownedFd).close();
+            throw new IllegalStateException("not_connected");
+        }
+        try {
+            return current.chatRequest(requestJson, ownedFd);
+        } catch (RuntimeException | LinkageError failure) {
+            if (ownedFd >= 0) android.os.ParcelFileDescriptor.adoptFd(ownedFd).close();
+            throw failure;
+        }
+    }
     void cancel(String id) {
         NativeTransport current = node;
         if (current != null)
@@ -335,7 +385,7 @@ final class ForwardRuntime implements Forwarding.Transport {
             if ("request".equals(kind)) {
                 JSONObject request = new JSONObject(payload);
                 Forwarding.Reply reply =
-                    forwarding().receive(request.optString("peerID"), request.optString("path"),
+                    forwarding().receive(request.optString("peerID"), request.optString("peerName"), request.optString("path"),
                         request.optString("authorization"), request.optString("body"));
                 return new JSONObject()
                     .put("status", reply.status)
@@ -409,11 +459,16 @@ final class ForwardRuntime implements Forwarding.Transport {
             if (retry != null)
                 retry.cancel(false);
             try {
+                if (forwarding().hasPendingPairRequest() && ready()) forwarding().pollPair(this);
+                forwarding().restorePairingNotification();
                 forwarding().drain(this);
-            } catch (RuntimeException e) {
+                owner.execute(this::synchronizeNode);
+            } catch (Exception e) {
                 status = "Notification delivery needs attention";
             }
             long next = forwarding().nextWakeupMs();
+            long pairing = forwarding().pairingNextWakeupMs();
+            if (pairing > 0) next = next == 0 ? pairing : Math.min(next, pairing);
             if (next > 0 && (ready() || forwarding().pendingCount() == 0)) {
                 offlineDelay = 30_000L;
                 long delay =

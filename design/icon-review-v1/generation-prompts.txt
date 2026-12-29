@@ -1,0 +1,26 @@
+Built-in image_gen used for launcher artwork and notification concept.
+The final notification proposal is a clean native vector redraw of the shared
+globe/orbit/core motif, not the generated bitmap with transparency artifacts.
+
+APP ICON PROMPT
+Use case: logo-brand
+Asset type: actual Android launcher app icon master for Vox Automation, square 1024x1024.
+Input image 1: visual reference supplied by the user; derive the icon from its luminous amber holographic spherical network with orbital rings and central core.
+Primary request: turn the central glowing gold automation globe in this image into a polished memorable standalone app icon.
+Scene/backdrop: smooth nearly black charcoal background, subtle vignette, full square bleed. Remove all workshop, racks, cables, monitors and clutter.
+Subject: a luminous amber-gold spherical automation core, one bold clean outer spherical ring, a smaller concentric core, a restrained network of connected nodes/arcs, and one strong slightly tilted equatorial orbital ellipse. Preserve the reference's warm energy and spherical network identity.
+Style: premium precise luminous technical emblem with controlled depth, crisp strong contours, simplified detail that reads at phone launcher size. No generic gear, no robot, no lettering.
+Composition: perfectly centered symmetric visual weight, full spherical emblem occupies about 64 percent of the canvas width inside the central safe area so Android circle and squircle masks do not clip it; simple full bleed background with no pre-rounded tile or outside border.
+Color palette: amber and molten gold against dark charcoal, tiny restrained highlights.
+Constraints: one icon only, no mockup, no labels, no watermark, no text. Avoid tiny clutter, hairline confetti, unreadable HUD markings, photographic lab background, excessive lens flares.
+
+NOTIFICATION CONCEPT PROMPT
+Use case: logo-brand
+Asset type: actual Android notification small icon, white monochrome transparent PNG master.
+Input image 1: user's original amber holographic automation globe reference.
+Input image 2: newly created gold Vox Automation launcher app icon. Use BOTH images to derive the same brand identity.
+Primary request: create ONE very simple bold flat monochrome white status bar symbol derived from the shared sphere/core/orbital-ring motif.
+Subject: a clean round hollow circular globe outline with one strong tilted elliptical orbit passing around it and one small solid circular central core. Extremely reduced geometry: outer ring, tilted orbit and central dot only, at most two small network nodes if essential. A distinctive readable orbital automation core.
+Style: crisp flat vector-like icon silhouette, mathematically smooth paths, uniform bold stroke width, pure white foreground only.
+Composition: centered one emblem on a square transparent canvas, leave generous transparent padding at least 14 percent all sides. Rings and inner negative spaces must be open and clearly transparent. Icon must remain legible at 24x24 pixels, 2-pixel-equivalent strokes, large open negative spaces.
+Constraints: genuine alpha transparency outside and THROUGH hollow rings and gaps. Only white opaque shapes plus edge antialiasing. No black canvas, no dark fills, no gold, no glow, no shading, no 3D, no checkerboard baked into artwork, no text, no enclosing tile, no square background, no mockup. This is the notification asset itself, one symbol only.

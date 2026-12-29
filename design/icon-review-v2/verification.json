@@ -1,0 +1,90 @@
+{
+  "approved_app_image_byte_identical": true,
+  "approved_plain_vector_byte_identical": true,
+  "svg_android_transfer_geometry_identical": true,
+  "transfer_has_background_or_cutout": false,
+  "transfer_arrow_stroke_width_px": 1.2,
+  "transfer_arrow_layout": {
+    "up_tip": [
+      18.2,
+      18.4
+    ],
+    "down_tip": [
+      21.2,
+      22.2
+    ],
+    "minimum_edge_padding_px": 1.2
+  },
+  "launcher_artwork_fraction": "72/108",
+  "launcher_gold_subject_max_radius_dp": 28.861,
+  "launcher_safe_circle_radius_dp": 33,
+  "notification_render_checks": {
+    "notification-icon-24": {
+      "bounds": [
+        2,
+        4,
+        22,
+        20
+      ],
+      "transparent_fraction": 0.6597
+    },
+    "notification-icon-48": {
+      "bounds": [
+        4,
+        7,
+        44,
+        41
+      ],
+      "transparent_fraction": 0.7109
+    },
+    "notification-icon-512": {
+      "bounds": [
+        49,
+        83,
+        463,
+        429
+      ],
+      "transparent_fraction": 0.7657
+    },
+    "notification-transfer-icon-24": {
+      "bounds": [
+        2,
+        4,
+        23,
+        23
+      ],
+      "transparent_fraction": 0.6111
+    },
+    "notification-transfer-icon-48": {
+      "bounds": [
+        4,
+        7,
+        46,
+        46
+      ],
+      "transparent_fraction": 0.6701
+    },
+    "notification-transfer-icon-512": {
+      "bounds": [
+        49,
+        83,
+        487,
+        487
+      ],
+      "transparent_fraction": 0.7352
+    }
+  },
+  "evidence": "Host resvg rendering and resource geometry checks; not Android/device proof",
+  "sha256": {
+    "app/src/main/res/drawable/ic_stat_vox.xml": "3c4496c53bda97dcc57ceacd493a36f68614a1eb16e43900f5c7228fffe6bca5",
+    "app/src/main/res/drawable/ic_stat_vox_transfer.xml": "6b20c85dfe45826bc59c054de807f5ebf14a94d877c9b00786a03a98d972fe49",
+    "app/src/main/res/drawable/ic_launcher_foreground.xml": "1c468f23990bdbdcfe1dd163c7a60665379350666adbe139cf19ca646e8ea398",
+    "app/src/main/res/drawable/ic_launcher_background.xml": "150a103162348bd1dae2dda89e2bccbc46e59acb30ecc7220606244ba98795b6",
+    "app/src/main/res/drawable/ic_launcher_monochrome.xml": "163643f671f7d47f346fdfeb9fe3d7033413dca010cf612a28a5a349003510ba",
+    "app/src/main/res/drawable-nodpi/ic_launcher_artwork.png": "1e26357764b9eb8b29e7fdacc550d60f827bf9b8075adb278bd5e0923a074280",
+    "app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml": "0c3dfad5310dc2d325479d6eac829a6ef251db9c6468d529ec10d4cfa0126476",
+    "app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml": "0c3dfad5310dc2d325479d6eac829a6ef251db9c6468d529ec10d4cfa0126476",
+    "app/src/main/res/mipmap-anydpi-v33/ic_launcher.xml": "39a1260bd4804acf53ce29da15351338287b17c6f9f0ba861d2757c81cb1d560",
+    "app/src/main/res/mipmap-anydpi-v33/ic_launcher_round.xml": "39a1260bd4804acf53ce29da15351338287b17c6f9f0ba861d2757c81cb1d560"
+  }
+}

@@ -1,9 +1,5 @@
 package dev.voxvargr.automation;
 
-import android.app.Notification;
-import android.app.NotificationChannel;
-import android.app.NotificationManager;
-import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
@@ -11,7 +7,6 @@ import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.NetworkRequest;
-import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
@@ -24,8 +19,6 @@ public final class VpnPrivateDnsMonitorService extends Service {
     static final String ACTION_STOP = "dev.voxvargr.automation.action.STOP_VPN_PRIVATE_DNS";
     static final String ACTION_RECHECK = "dev.voxvargr.automation.action.RECHECK_VPN_PRIVATE_DNS";
 
-    private static final String CHANNEL_ID = "vpn_private_dns";
-    private static final int NOTIFICATION_ID = 7042;
     private static final long RECHECK_DELAY_MS = 500L;
     private static final long VPN_LOST_RESTORE_DELAY_MS = 8000L;
 
@@ -54,7 +47,7 @@ public final class VpnPrivateDnsMonitorService extends Service {
             return START_NOT_STICKY;
         }
 
-        startForeground(NOTIFICATION_ID, buildNotification());
+        OngoingNotification.start(this, "VPN Private DNS monitor");
         registerNetworkCallback();
         scheduleRecheck(ACTION_RECHECK.equals(action) ? "manual check" : "monitor start");
         return START_STICKY;
@@ -65,6 +58,7 @@ public final class VpnPrivateDnsMonitorService extends Service {
         unregisterNetworkCallback();
         handler.removeCallbacks(recheckRunnable);
         executor.shutdown();
+        OngoingNotification.stop(this);
         super.onDestroy();
     }
 
@@ -131,39 +125,4 @@ public final class VpnPrivateDnsMonitorService extends Service {
         handler.postDelayed(recheckRunnable, delayMs);
     }
 
-    private Notification buildNotification() {
-        ensureChannel();
-        Intent activityIntent = new Intent(this, MainActivity.class);
-        int pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            pendingFlags |= PendingIntent.FLAG_IMMUTABLE;
-        }
-        PendingIntent pendingIntent = PendingIntent.getActivity(this, 0, activityIntent, pendingFlags);
-        Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                ? new Notification.Builder(this, CHANNEL_ID)
-                : new Notification.Builder(this);
-        return builder
-                .setSmallIcon(getApplicationInfo().icon)
-                .setContentTitle(getString(R.string.vpn_private_dns_notification_title))
-                .setContentText(getString(R.string.vpn_private_dns_notification_text))
-                .setContentIntent(pendingIntent)
-                .setOngoing(true)
-                .build();
-    }
-
-    private void ensureChannel() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            return;
-        }
-        NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-        if (manager == null) {
-            return;
-        }
-        NotificationChannel channel = new NotificationChannel(
-                CHANNEL_ID,
-                getString(R.string.vpn_private_dns_channel_name),
-                NotificationManager.IMPORTANCE_LOW
-        );
-        manager.createNotificationChannel(channel);
-    }
 }

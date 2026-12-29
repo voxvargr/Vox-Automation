@@ -1,14 +1,13 @@
 package dev.voxvargr.automation;
 
-import android.app.*;
-import android.content.*;
-import android.content.pm.ServiceInfo;
-import android.os.*;
+import android.app.Service;
+import android.content.Context;
+import android.content.Intent;
+import android.os.Build;
+import android.os.IBinder;
 
 /** User-enabled persistent private peer listener. File sends have their own UIDT lifecycle. */
 public final class ForwardConnectionService extends Service {
-    private static final String CHANNEL = "vox_private_connection";
-    private static final int ID = 3040;
     static boolean start(Context c) {
         if (Build.VERSION.SDK_INT < 26)
             return false;
@@ -25,8 +24,9 @@ public final class ForwardConnectionService extends Service {
     }
     static void update(Context c) {
         // Status callbacks must not start another service from the background.
-        if (active != null)
-            active.showNotification();
+        ForwardConnectionService current = active;
+        if (current != null)
+            current.showNotification();
     }
     private static volatile ForwardConnectionService active;
     static boolean isRunning() {
@@ -39,41 +39,16 @@ public final class ForwardConnectionService extends Service {
             stopSelf();
             return;
         }
-        NotificationManager nm = getSystemService(NotificationManager.class);
-        nm.createNotificationChannel(new NotificationChannel(
-            CHANNEL, "Private connection", NotificationManager.IMPORTANCE_LOW));
-        Notification n = notification();
         try {
-            if (Build.VERSION.SDK_INT >= 34)
-                startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
-            else
-                startForeground(ID, n);
+            OngoingNotification.start(this, "Private connection: " + ForwardRuntime.get(this).status());
             active = this;
         } catch (RuntimeException failure) {
             ForwardRuntime.get(this).serviceUnavailable();
             stopSelf();
         }
     }
-    private Notification notification() {
-        PendingIntent open =
-            PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class),
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        Notification.Builder builder = Build.VERSION.SDK_INT >= 26
-            ? new Notification.Builder(this, CHANNEL)
-            : new Notification.Builder(this);
-        return builder.setSmallIcon(R.drawable.ic_launcher)
-            .setContentTitle("Vox private connection")
-            .setContentText(ForwardRuntime.get(this).status())
-            .setContentIntent(open)
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .build();
-    }
     private void showNotification() {
-        try {
-            getSystemService(NotificationManager.class).notify(ID, notification());
-        } catch (SecurityException ignored) {
-        }
+        OngoingNotification.update(this, "Private connection: " + ForwardRuntime.get(this).status());
     }
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
@@ -88,6 +63,7 @@ public final class ForwardConnectionService extends Service {
     public void onDestroy() {
         active = null;
         ForwardRuntime.get(this).serviceUnavailable();
+        OngoingNotification.stop(this);
         super.onDestroy();
     }
     @Override

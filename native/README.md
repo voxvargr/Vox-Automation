@@ -8,7 +8,7 @@ Taildrop uses the same enrolled node and upstream peer API.
 ## Reproduce
 
 On Windows run `powershell -NoProfile -ExecutionPolicy Bypass -File native/build.ps1`.
-The script downloads the SHA-256-pinned Go 1.27.3 Windows archive into ignored
+The script downloads the SHA-256-pinned Go 1.27.4 Windows archive into ignored
 `.tools`, authenticates Go modules through the checksum database, restores and
 applies the exact upstream adapter, runs native tests, and produces
 `native/build/voxnet.aar`. It respects explicit JAVA_HOME, ANDROID_HOME (or
@@ -26,10 +26,14 @@ Bash, curl, tar, and sha256sum are required. The Linux script is provided for
 reproducibility; Windows is the validated host. macOS and ARM build hosts are
 not supported by this pinned bootstrap.
 
-Pins: Tailscale v1.104.2; stock Go 1.27.3; x/mobile
+Pins: Tailscale v1.104.7; stock Go 1.27.4; x/mobile
 v0.0.0-20240806205939-81131f6468ab. The tools are installed within this module's
 locked dependency graph because the old x/mobile standalone tool graph selects
 x/tools incompatible with Go 1.27. No `tailscale_go` tag is used with stock Go.
+The build creates gomobile's work directory directly instead of invoking
+`gomobile init`, which silently installs `gobind@latest`. Before binding,
+`verify_mobile_tools.py` checks both executables' embedded Go/module versions
+against the locked graph. Android AAR binding does not use OpenAL initialization.
 Build API 26; arm64, arm, amd64, 386; external native linking with
 `-Wl,-z,max-page-size=16384`; `ts_omit_logtail` disables both remote uploader and
 its local buffering implementation. The generated AAR is excluded from Git.
@@ -37,6 +41,14 @@ its local buffering implementation. The generated AAR is excluded from Git.
 generated `upstream/tailscale` directory, so run the bootstrap before raw Go
 commands on a fresh clone. Keep `go.mod`, `go.sum`, patch inputs, and tests in Git;
 rebuild the downloaded toolchains, upstream tree, AAR, assets, and versions.json.
+
+`prepare_upstream.py` records the authenticated module version, Go module sum
+and original `go.mod` hash. Missing or changed provenance refreshes the complete
+generated Tailscale tree through a staged directory swap, so files removed by
+upstream cannot survive a version upgrade. A staging-copy failure preserves the
+old tree. Matching provenance reuses the tree; the build still restores the four
+patched upstream files before applying the adapter. Host regression checks:
+`python tests/test_prepare_upstream.py` from the repository root.
 
 ## Bridge contract
 
@@ -66,9 +78,53 @@ from the actual upstream send response, not its advisory progress success flag.
 FileTargets retains upstream authorization and Vox narrows the ordinary picker
 to the same personal user and untagged targets.
 
+`CallRequest(requestJSON, ownedFD)` is a separate synchronous worker-thread
+client for the call-transcription companion on private TCP port 8766. The JSON
+selects a stable `peerID`, UUID `id`, fixed `port`, `method`, exact `/voxcall/v1`
+route, Bearer `authorization`, and bounded `timeoutMs`; upload also supplies
+`size`, `sha256`, and base64url `metadata` containing matching size/hash. A
+POST to `/jobs` streams at most 512 MiB from the adopted FD. GET `/jobs/{id}/text`
+and `/json` stream at most 16 MiB to the adopted FD and require a matching
+`X-Content-SHA256` response header; `maxBytes` may narrow the limit. Health and
+job-status GETs and the small JSON acknowledgement POST use `ownedFD=-1`.
+The method closes every adopted FD. `cancel(id)` also cancels a call request.
+The chosen peer comes from local tsnet status, and WhoIs verifies the actual
+dialed socket before the Bearer header or audio is sent. Proxies and HTTP
+redirects are disabled. The JSON result reports transport `ok`, HTTP `status`,
+small `body`, streamed `bytes`, and `sha256`; a non-2xx HTTP status remains a
+transport-complete response for the Java coordinator to handle. A failed
+download can leave partial bytes in its FD, so the coordinator must discard
+that staging file and only commit on a matching successful result.
+
+`ChatRequest(requestJSON, ownedFD)` is an independent client for the AI Chat
+helper on private TCP port 8767. Its fixed `/voxchat/v1` routes cover discovery,
+sessions, raw uploads, run admission/status, full-snapshot SSE and explicit Stop.
+It verifies the actual PC socket with WhoIs before sending a credential or body,
+disables proxies/redirects, and adopts/closes every supplied FD. Uploads are
+hash-checked and capped at 25 MiB; JSON replies at 1 MiB; SSE streams at 32 MiB
+and 20 minutes. Upload metadata has exactly id/session_id/name/mime/size/sha256.
+SSE uses a destination FD; ordinary JSON uses -1. Six chat operations have their
+own admission map and cannot consume the notification/call operation budget.
+Cancellation closes only that network operation, never implicitly sending Stop
+to the PC. Android screen leases reuse `ForwardRuntime`; there is no second
+enrollment or VPN service. See [AI Chat](../docs/ai-chat.md).
+
+Both desktop clients also accept explicit `authMode:"tailnet"` with an empty
+`authorization` field for the shared desktop picker. This mode omits the HTTP
+Authorization header entirely. Before dialing, it requires the selected StableID
+in the current network map with a DNS name under the local daemon's current
+tailnet suffix and no sharing identity. Before any HTTP header/body is sent, the
+actual socket's WhoIs StableID and DNS name must match that peer; shared or
+jailed identities are rejected. Tagged members of the same private tailnet are
+allowed. Missing membership evidence fails closed. The fixed ports/routes,
+stream limits and per-operation cancellation remain the same. Omitting
+`authMode`, or using `"bearer"`, retains the imported credential protocol; an
+empty legacy credential, unknown mode, or credential mixed into tailnet mode
+is rejected rather than selecting another authentication method.
+
 ## Narrow version-pinned Taildrop adapter
 
-`patches/apply.py` restores these changes against the authenticated v1.104.2
+`patches/apply.py` restores these changes against the authenticated v1.104.7
 source. It fails on unexpected source context. Upstream source remains generated
 under ignored `upstream/`; the patch inputs and tests are reviewable here.
 
@@ -106,7 +162,7 @@ durable callback failure. They do not prove enrollment, stock-client Taildrop
 interoperability, vendor screen-off behavior, or real network switching; those
 require the documented device/tailnet checks.
 
-Upstream references: https://github.com/tailscale/tailscale/tree/v1.104.2,
+Upstream references: https://github.com/tailscale/tailscale/tree/v1.104.7,
 https://github.com/tailscale/tailscale-android, https://go.dev/dl/.
 Upstream Tailscale is BSD-3-Clause; retain its LICENSE and AUTHORS in the bundled
 third-party notices alongside the dependency notices generated for releases.

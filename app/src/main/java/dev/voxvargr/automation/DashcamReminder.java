@@ -102,6 +102,8 @@ final class DashcamReminder {
             ensureChannel(appContext, manager);
             try {
                 manager.notify(NOTIFICATION_ID, buildNotification(appContext));
+                BatteryDiagnostics.notification("notify", NOTIFICATION_ID, null,
+                        "DashcamReminder", "ten_minute_reminder", "unknown");
                 AutomationPrefs.log(appContext, "Dashcam mode ten-minute reminder posted.");
             } catch (SecurityException e) {
                 AutomationPrefs.log(appContext,
@@ -149,8 +151,7 @@ final class DashcamReminder {
         Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 ? new Notification.Builder(context, CHANNEL_ID)
                 : new Notification.Builder(context);
-        return builder
-                .setSmallIcon(R.drawable.ic_dashcam)
+        return NotificationIcons.apply(builder, false)
                 .setContentTitle(context.getString(R.string.dashcam_reminder_title))
                 .setContentText(context.getString(R.string.dashcam_reminder_text))
                 .setStyle(new Notification.BigTextStyle().bigText(
@@ -194,6 +195,8 @@ final class DashcamReminder {
                 context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (manager != null) {
             manager.cancel(NOTIFICATION_ID);
+            BatteryDiagnostics.notification("cancel", NOTIFICATION_ID, null,
+                    "DashcamReminder", "reminder_cleared", "unknown");
         }
     }
 

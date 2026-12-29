@@ -1,8 +1,5 @@
 package dev.voxvargr.automation;
 
-import android.app.Notification;
-import android.app.NotificationChannel;
-import android.app.NotificationManager;
 import android.app.Service;
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -30,8 +27,6 @@ public final class CoolingService extends Service {
     static final String ACTION_MANUAL_BOOST = "dev.voxvargr.automation.cooling.MANUAL_BOOST";
     static final String ACTION_CANCEL_BOOST = "dev.voxvargr.automation.cooling.CANCEL_BOOST";
 
-    private static final String CHANNEL_ID = "cooling_control";
-    private static final int NOTIFICATION_ID = 41;
     private static final long BOOST_MS = 5L * 60L * 1000L;
     private static final long POLL_FAST_MS = 2000L;
     private static final long POLL_NORMAL_MS = 5000L;
@@ -114,8 +109,7 @@ public final class CoolingService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
-        createChannel();
-        startForeground(NOTIFICATION_ID, buildNotification());
+        OngoingNotification.start(this, "RedMagic cooling");
         restoreBoostDeadline();
         registerBatteryReceiver();
         boolean iconSettingsApplied = RedMagicCoolingStatus.applyIconPreferenceToCurrentHardware(
@@ -192,6 +186,7 @@ public final class CoolingService extends Service {
         handler.removeCallbacks(pumpRecheckRunnable);
         executor.shutdownNow();
         AutomationPrefs.log(this, "Cooling service destroyed.");
+        OngoingNotification.stop(this);
         super.onDestroy();
     }
 
@@ -624,30 +619,4 @@ public final class CoolingService extends Service {
         }
     }
 
-    private void createChannel() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            return;
-        }
-        NotificationChannel channel = new NotificationChannel(
-                CHANNEL_ID,
-                getString(R.string.cooling_channel_name),
-                NotificationManager.IMPORTANCE_LOW
-        );
-        NotificationManager manager = getSystemService(NotificationManager.class);
-        if (manager != null) {
-            manager.createNotificationChannel(channel);
-        }
-    }
-
-    private Notification buildNotification() {
-        Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                ? new Notification.Builder(this, CHANNEL_ID)
-                : new Notification.Builder(this);
-        return builder
-                .setSmallIcon(R.drawable.ic_launcher)
-                .setContentTitle(getString(R.string.cooling_notification_title))
-                .setContentText(getString(R.string.cooling_notification_text))
-                .setOngoing(true)
-                .build();
-    }
 }

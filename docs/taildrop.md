@@ -43,6 +43,11 @@ save retains the completed private data and offers **Retry save** and **Save
 elsewhere**. Open, Share, and Send via Taildrop are explicit user actions; nothing
 is executed, extracted, installed, synchronized, or automatically forwarded.
 
+After a file is saved, tapping its **Vox received a file** notification opens
+Android's **Open with** app picker for that exact file. Choose a compatible app
+to view it. This works for both the private Vox inbox and a selected destination
+folder, and grants the chosen app read access to that file.
+
 Each received transfer has its own generation. Folder exports add a short unique
 `(Vox ...)` suffix before the extension so repeated intentional sends remain
 separate and existing user documents are not overwritten. The destination URI is

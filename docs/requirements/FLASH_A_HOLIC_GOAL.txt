@@ -1,0 +1,222 @@
+Goal: Flash-a-holic — Comprehensive Root Backup & Restore
+
+Add a new section called Flash-a-holic at the very bottom of Vox Automation's main navigation. Its purpose is to make reinstalling Android, switching ROMs, factory resetting, and migrating devices as seamless as possible without relying on Swift Backup.
+
+Prioritize FOSS dependencies, local processing, root integration, and the existing embedded Tailscale implementation.
+
+1. Vox ecosystem backup
+
+Provide individually selectable backup and restore checkboxes for:
+
+- Vox Automation
+- Vox Advanced Debloater
+- Vox Plus AI
+- Phone+
+- Phone+ companion transcription application
+
+Automatically detect installed applications and their actual package names.
+
+For each supported application, preserve everything applicable:
+
+- APKs, including split APKs.
+- Application settings and private data.
+- Databases and history.
+- Automation rules and scripts.
+- AI configuration, custom prompts and credentials.
+- Downloaded AI models.
+- Call recordings and transcriptions.
+- Call screening configuration.
+- Debloater profiles, package lists and modification history.
+- Tailscale configuration, persistent state and device identity.
+- Device pairing and server connections.
+- Permissions, default application roles and root requirements.
+
+Provide granular selection within each application rather than requiring an all-or-nothing backup.
+
+2. Root module backup
+
+Automatically detect the installed root framework, including KernelSU, KernelSU Next, Magisk and APatch where supported.
+
+Display installed modules with:
+
+- Module name and ID.
+- Installed version and version code.
+- Enabled or disabled status.
+- Available original installation ZIP.
+- Update URL, if available.
+- Backup availability and compatibility information.
+
+Allow backing up all modules or individually selected modules.
+
+Use the following priority when obtaining reinstallable module packages:
+
+1. Search Downloads and other configured directories for original module ZIPs.
+2. Inspect ZIP metadata to verify the module ID and exact installed version.
+3. Check the module's update URL and official release repository for the exact installed version.
+4. Download and verify the matching release when available.
+5. If no original installation package exists, preserve the installed module files and configuration separately.
+
+Never silently substitute a newer module version.
+
+Clearly distinguish original flashable ZIPs from reconstructed module backups. Do not assume copying an installed module directory produces a safe or complete installation package.
+
+Preserve module-specific settings and persistent data outside the module directory where identifiable.
+
+During restoration, allow individually selecting modules for reinstallation and warn about potential ROM, kernel, Android version or root framework incompatibilities.
+
+3. Additional root and system backups
+
+Provide individually selectable options for:
+
+- Installed user applications and private application data.
+- Application APKs and split APKs.
+- Root permission policies.
+- LSPosed modules, settings and application scopes.
+- Systemless modifications.
+- Custom root scripts and boot scripts.
+- ACC charging configurations.
+- Android Secure, Global and System settings.
+- AppOps configurations.
+- Runtime permissions.
+- Default application roles.
+- Notification listener permissions.
+- Accessibility service configurations.
+- Battery optimization exemptions.
+- Disabled, suspended and debloated packages.
+- Firewall and DNS configurations.
+- Hosts files.
+- Wi-Fi configurations where safely portable.
+- Launcher layouts and preferences.
+- Input methods and keyboard settings.
+- Custom fonts and boot animations.
+- Bluetooth pairing information where safely portable.
+- SMS, MMS and call history.
+- Contacts.
+- Selected internal storage directories.
+- Custom files and directories.
+
+Optionally support backing up device-specific boot-related partitions for emergency recovery, with explicit warnings and strict device/build compatibility checks. Never automatically restore these during a ROM migration.
+
+4. Backup destination and Tailscale integration
+
+Every completed backup must automatically prompt the user to select a Tailscale destination, even when the backup is already saved locally.
+
+Use the existing embedded Tailscale implementation rather than requiring the official Tailscale application.
+
+Support:
+
+- Local storage.
+- Tailscale peer selection.
+- Taildrop or an existing compatible Vox transfer mechanism.
+- Multiple remote destinations.
+- Remembered preferred destinations.
+- Optional automatic transfer to a preferred peer.
+- Transfer progress, cancellation and retry.
+- Resumable transfers where supported.
+- Checksum verification at the destination.
+- Confirmation that the remote backup is complete and intact.
+
+Never automatically delete a local backup before verifying the remote copy.
+
+Allow restoring directly from a compatible remote Tailscale peer after initial authentication, or importing a locally transferred backup when Tailscale is not yet configured.
+
+5. Backup management
+
+Include:
+
+- Full backups.
+- Selective backups.
+- Incremental backups where practical.
+- Scheduled automatic backups.
+- Backup before flashing or updating root modules.
+- Configurable backup retention.
+- Compression.
+- Password-based encryption.
+- Backup integrity verification.
+- Estimated backup size.
+- Backup contents preview.
+- Individual application and component restoration.
+- Backup format versioning.
+- Compatibility and migration reports.
+
+Use a portable, documented backup format that does not depend exclusively on Android Keystore for decryption.
+
+Ensure databases and actively written files are backed up consistently.
+
+6. Intelligent cross-ROM restoration
+
+Detect the current device, Android version, ROM, kernel and root framework before restoration.
+
+Classify backed-up components as:
+
+- Safe to restore.
+- Requires configuration migration.
+- Requires manual authorization.
+- Potentially incompatible.
+- Device-specific and unsafe to restore automatically.
+
+Do not blindly overwrite system databases, root policies, SELinux contexts or ROM-specific settings.
+
+Restore application ownership, permissions and SELinux contexts appropriately for the destination OS.
+
+Handle hardware-backed credentials and non-exportable Android Keystore keys by recreating or reauthenticating them rather than attempting an unsupported direct restoration.
+
+Prevent multiple active devices from unintentionally sharing the same Tailscale node identity.
+
+7. Post-restore verification
+
+After restoration, automatically check:
+
+- Root access.
+- Installed applications and modules.
+- Required permissions and application roles.
+- Tailscale connectivity.
+- Desktop AI backend connectivity.
+- AI chat functionality.
+- Transcription functionality.
+- Phone+ call screening configuration.
+- Notification forwarding.
+- Background services.
+- Debloater configuration.
+- Automation rules.
+- Root module compatibility.
+
+Provide a detailed report of successful restorations, failures, skipped components and required manual actions.
+
+8. Flash-a-holic interface
+
+Keep the interface consistent with the existing Vox Automation design.
+
+Include the following subsections:
+
+- Create Backup
+- Restore Backup
+- Vox Ecosystem
+- Applications & Data
+- Root Modules
+- Root & System Settings
+- Files & Storage
+- Remote Backups
+- Scheduled Backups
+- Backup History
+- Compatibility & Verification
+
+Provide Select All, Deselect All, expandable categories, individual checkboxes and estimated storage requirements.
+
+9. Implementation requirements
+
+Before implementing, audit the existing Vox ecosystem source code, package names, storage locations, root integrations and Tailscale implementation.
+
+Reuse existing functionality wherever possible. Avoid duplicating services or introducing unnecessary dependencies.
+
+Do not implement placeholder functionality or present unsupported backup operations as successful.
+
+Ensure existing Vox features continue working without regressions.
+
+Test same-ROM restoration, cross-ROM restoration, factory-reset recovery, selective restoration and interrupted backup transfers.
+
+The ultimate goal is:
+
+Back up everything selected → verify an off-device copy → flash Android → root → install Vox Automation → import backup → restore selected components → verify functionality.
+
+Make Vox Automation capable of replacing Swift Backup for as much of my rooted Android migration workflow as technically possible.

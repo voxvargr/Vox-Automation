@@ -1,10 +1,6 @@
 package dev.voxvargr.automation;
 
 import android.Manifest;
-import android.app.Notification;
-import android.app.NotificationChannel;
-import android.app.NotificationManager;
-import android.app.PendingIntent;
 import android.app.Service;
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -27,8 +23,6 @@ public final class LocationRefreshService extends Service implements LocationLis
     static final String ACTION_POST_DRIVE = "dev.voxvargr.automation.ACTION_POST_DRIVE_LOCATION";
     static final String ACTION_WORK_POLICY = "dev.voxvargr.automation.ACTION_WORK_POLICY_LOCATION";
 
-    private static final String CHANNEL_ID = "vox_location_refresh";
-    private static final int NOTIFICATION_ID = 22;
     private static final long ACTIVE_WINDOW_MS = 4L * 60L * 1000L;
     private static final long MIN_UPDATE_MS = 15L * 1000L;
     private static final long MAX_CACHED_LOCATION_AGE_MS = 5L * 60L * 1000L;
@@ -70,7 +64,7 @@ public final class LocationRefreshService extends Service implements LocationLis
         if (reason == null || reason.length() == 0) {
             reason = "drive ended";
         }
-        startForeground(NOTIFICATION_ID, notification());
+        OngoingNotification.start(this, "Updating saved places");
         startRefresh();
         handler.removeCallbacks(stopRunnable);
         handler.postDelayed(stopRunnable, ACTIVE_WINDOW_MS);
@@ -180,7 +174,7 @@ public final class LocationRefreshService extends Service implements LocationLis
         }
         startedUpdates = false;
         locationFallbackStarted = false;
-        stopForeground(true);
+        OngoingNotification.stop(this);
         if (finishSelf) {
             stopSelf();
         }
@@ -228,42 +222,6 @@ public final class LocationRefreshService extends Service implements LocationLis
             registerReceiver(scanReceiver, filter);
         }
         scanReceiverRegistered = true;
-    }
-
-    private Notification notification() {
-        ensureChannel();
-        Intent activityIntent = new Intent(this, MainActivity.class);
-        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            flags |= PendingIntent.FLAG_IMMUTABLE;
-        }
-        PendingIntent pendingIntent = PendingIntent.getActivity(this, 0, activityIntent, flags);
-        Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                ? new Notification.Builder(this, CHANNEL_ID)
-                : new Notification.Builder(this);
-        return builder
-                .setSmallIcon(getApplicationInfo().icon)
-                .setContentTitle("Updating places")
-                .setContentText("Checking saved Home and Work locations")
-                .setContentIntent(pendingIntent)
-                .setOngoing(false)
-                .build();
-    }
-
-    private void ensureChannel() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            return;
-        }
-        NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-        if (manager == null) {
-            return;
-        }
-        NotificationChannel channel = new NotificationChannel(
-                CHANNEL_ID,
-                "Location refresh",
-                NotificationManager.IMPORTANCE_LOW
-        );
-        manager.createNotificationChannel(channel);
     }
 
     private boolean hasLocationPermission() {

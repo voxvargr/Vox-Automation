@@ -39,5 +39,33 @@ __pycache__/
 # Private adb exports or native enrollment/state must stay local
 private-backups/
 phone-backups/
+.codex-remote-attachments/
 # Raw Android private directories must never become portable source data
 no_backup/
+# AI chat helper: isolated dependencies and private runtime/export files
+desktop-chat/.venv/
+desktop-chat/.pytest_cache/
+desktop-chat/.data/
+*.voxchat.json
+.worktrees/
+*.vfa
+*.vfa.partial
+
+# Shared Android APK release automation
+.gradle/
+**/build/
+local.properties
+key.properties
+keystore.properties
+signing.properties
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+.env
+.env.*
+.codex-attachments/
+*.apk
+*.aab

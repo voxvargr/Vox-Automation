@@ -23,7 +23,13 @@ final class ForwardNotifications {
 
     ForwardNotifications(Context context) { this.context = context.getApplicationContext(); }
 
-    String post(JSONObject event, boolean alert) throws Exception {
+    /** Local posting prerequisites only; this does not contact or test the paired Sender. */
+    String readiness() {
+        try { return availability(NORMAL); }
+        catch (RuntimeException unavailable) { return "notification_service_unavailable"; }
+    }
+
+    private String availability(String channel) {
         NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (manager == null) return "notification_service_unavailable";
         if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
@@ -32,13 +38,21 @@ final class ForwardNotifications {
             return "notifications_disabled";
         }
         channels(manager);
-        String channel = alert ? NORMAL : QUIET;
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationChannel configured = manager.getNotificationChannel(channel);
             if (configured != null && configured.getImportance() == NotificationManager.IMPORTANCE_NONE) {
                 return "notification_channel_blocked";
             }
         }
+        return "";
+    }
+
+    String post(JSONObject event, boolean alert) throws Exception {
+        String channel = alert ? NORMAL : QUIET;
+        String unavailable = availability(channel);
+        if (!unavailable.isEmpty()) return unavailable;
+        NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (manager == null) return "notification_service_unavailable";
         JSONObject content = event.getJSONObject("content");
         String source = event.optString("sourceName", "Vox device");
         String app = content.optString("appLabel", content.optString("package", "Notification"));
@@ -66,7 +80,7 @@ final class ForwardNotifications {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder builder = Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(context, channel) : new Notification.Builder(context);
-        builder.setSmallIcon(R.drawable.ic_launcher)
+        NotificationIcons.apply(builder, false)
                 .setContentTitle(source + " · " + app + (title.isEmpty() ? "" : " · " + title))
                 .setContentText(body)
                 .setStyle(new Notification.BigTextStyle().bigText(body))
@@ -76,12 +90,21 @@ final class ForwardNotifications {
         if (Build.VERSION.SDK_INT < 26 && alert) builder.setDefaults(Notification.DEFAULT_ALL);
         if (!alert) builder.setPriority(Notification.PRIORITY_LOW);
         manager.notify(tag(event), ID, builder.build());
+        BatteryDiagnostics.notification("notify", ID, tag(event), "ForwardNotifications",
+                alert ? "accepted_event_alert" : "accepted_event_quiet", "unknown");
+        // Local lighting is best effort and never changes durable delivery/ACK semantics.
+        try { PixelLightRuntime.forwarded(context, event, alert); } catch (RuntimeException ignored) { }
         return "";
     }
 
     void remove(JSONObject event) {
         NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
-        if (manager != null) manager.cancel(tag(event), ID);
+        if (manager != null) {
+            manager.cancel(tag(event), ID);
+            BatteryDiagnostics.notification("cancel", ID, tag(event), "ForwardNotifications",
+                    "event_removed_or_expired", "unknown");
+        }
+        try { PixelLightRuntime.removeForwarded(context, event); } catch (RuntimeException ignored) { }
     }
 
     private String tag(JSONObject event) {

@@ -10,7 +10,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
-import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.location.Criteria;
@@ -23,6 +23,7 @@ import android.os.Looper;
 import android.util.LruCache;
 import android.view.Gravity;
 import android.view.MotionEvent;
+import android.view.ScaleGestureDetector;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
@@ -51,6 +52,7 @@ public final class MapPickerActivity extends Activity {
     private String selectedKind;
     private Button homeButton;
     private Button workButton;
+    private Button quietButton;
     private EditText radiusInput;
     private TextView statusText;
     private TileMapView mapView;
@@ -61,7 +63,8 @@ public final class MapPickerActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         selectedKind = getIntent().getStringExtra(EXTRA_KIND);
-        if (!Place.KIND_HOME.equals(selectedKind) && !Place.KIND_WORK.equals(selectedKind)) {
+        if (!Place.KIND_HOME.equals(selectedKind) && !Place.KIND_WORK.equals(selectedKind)
+                && !Place.KIND_QUIET.equals(selectedKind)) {
             selectedKind = Place.KIND_WORK;
         }
         buildUi();
@@ -81,13 +84,16 @@ public final class MapPickerActivity extends Activity {
         statusText = text("", 13, "#BAC4CC", false);
         statusText.setPadding(0, dp(2), 0, dp(10));
         root.addView(statusText);
+        root.addView(text("Pinch to zoom. Drag or tap to position the pin.", 13, "#BAC4CC", false));
 
         LinearLayout kindRow = new LinearLayout(this);
         kindRow.setOrientation(LinearLayout.HORIZONTAL);
         homeButton = button("Home", v -> setKind(Place.KIND_HOME));
         workButton = button("Work", v -> setKind(Place.KIND_WORK));
+        quietButton = button("Quiet", v -> setKind(Place.KIND_QUIET));
         kindRow.addView(homeButton, weight());
         kindRow.addView(workButton, weight());
+        kindRow.addView(quietButton, weight());
         root.addView(kindRow);
 
         mapView = new TileMapView(this);
@@ -233,10 +239,7 @@ public final class MapPickerActivity extends Activity {
         Place place = PlaceStore.add(this, selectedKind, mapView.centerLatitude(),
                 mapView.centerLongitude(), radius, currentLocation);
         engine.registerPlaces(this);
-        if (AutomationPrefs.get(this).getBoolean(
-                AutomationPrefs.ENABLED_DEVICE_WORK_PHONE,
-                false
-        )) {
+        if (engine.placeTrackingNeeded(this)) {
             engine.startWorkLocationRefresh(this, "map place added");
         }
         engine.applyContextProfiles(this, "map place added");
@@ -254,13 +257,14 @@ public final class MapPickerActivity extends Activity {
     private void updateKindButtons() {
         setButtonAccent(homeButton, Place.KIND_HOME.equals(selectedKind));
         setButtonAccent(workButton, Place.KIND_WORK.equals(selectedKind));
+        setButtonAccent(quietButton, Place.KIND_QUIET.equals(selectedKind));
     }
 
     private void updateStatus() {
         if (statusText == null || mapView == null) {
             return;
         }
-        String kind = Place.KIND_HOME.equals(selectedKind) ? "Home" : "Work";
+        String kind = Place.kindLabel(selectedKind);
         String accuracy = currentLocation == null || !currentLocation.hasAccuracy()
                 ? ""
                 : "  current +/-" + Math.round(currentLocation.getAccuracy()) + "m";
@@ -360,27 +364,67 @@ public final class MapPickerActivity extends Activity {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint bitmapPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
-        private final Rect tileRect = new Rect();
+        private final RectF tileRect = new RectF();
         private final int tapSlop;
+        private final ScaleGestureDetector scaleDetector;
         private List<Place> places = new ArrayList<>();
         private double centerLatitude = 0.0;
         private double centerLongitude = 0.0;
-        private int zoom = 16;
+        private double zoom = 16;
         private float radiusMeters = 250f;
         private float downX;
         private float downY;
         private float lastX;
         private float lastY;
+        private float lastScaleFocusX;
+        private float lastScaleFocusY;
+        private int activePointerId = MotionEvent.INVALID_POINTER_ID;
+        private boolean hadMultiTouch;
         private boolean movedDuringTouch;
         private boolean userMoved;
 
         TileMapView(Context context) {
             super(context);
             setBackgroundColor(color("#182028"));
+            setContentDescription("Location map. Pinch to zoom, drag to move, or tap to center the pin.");
             tapSlop = ViewConfiguration.get(context).getScaledTouchSlop();
             textPaint.setColor(color("#F4F7F8"));
             textPaint.setTextSize(dp(11));
             textPaint.setTypeface(Typeface.DEFAULT_BOLD);
+            scaleDetector = new ScaleGestureDetector(context,
+                    new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                        @Override public boolean onScaleBegin(ScaleGestureDetector detector) {
+                            lastScaleFocusX = detector.getFocusX();
+                            lastScaleFocusY = detector.getFocusY();
+                            movedDuringTouch = true;
+                            userMoved = true;
+                            return true;
+                        }
+
+                        @Override public boolean onScale(ScaleGestureDetector detector) {
+                            double factor = detector.getScaleFactor();
+                            if (!Double.isFinite(factor) || factor <= 0) return false;
+                            double nextZoom = clamp(zoom + Math.log(factor) / Math.log(2),
+                                    MIN_ZOOM, MAX_ZOOM);
+                            // Keep the geographic point between the fingers under their current
+                            // midpoint, including a moving midpoint or a clamped zoom boundary.
+                            double ratio = Math.pow(2, nextZoom - zoom);
+                            double centerX = (lonToPixelX(centerLongitude, zoom)
+                                    + lastScaleFocusX - getWidth() / 2.0) * ratio
+                                    - detector.getFocusX() + getWidth() / 2.0;
+                            double centerY = (latToPixelY(centerLatitude, zoom)
+                                    + lastScaleFocusY - getHeight() / 2.0) * ratio
+                                    - detector.getFocusY() + getHeight() / 2.0;
+                            zoom = nextZoom;
+                            setCenter(pixelYToLat(centerY, zoom), pixelXToLon(centerX, zoom));
+                            lastScaleFocusX = detector.getFocusX();
+                            lastScaleFocusY = detector.getFocusY();
+                            updateStatus();
+                            return true;
+                        }
+                    });
+            scaleDetector.setQuickScaleEnabled(false);
+            scaleDetector.setStylusScaleEnabled(false);
         }
 
         void setPlaces(List<Place> places) {
@@ -406,11 +450,13 @@ public final class MapPickerActivity extends Activity {
 
         void zoomIn() {
             zoom = Math.min(MAX_ZOOM, zoom + 1);
+            userMoved = true;
             invalidate();
         }
 
         void zoomOut() {
             zoom = Math.max(MIN_ZOOM, zoom - 1);
+            userMoved = true;
             invalidate();
         }
 
@@ -445,15 +491,17 @@ public final class MapPickerActivity extends Activity {
         }
 
         private void drawTiles(Canvas canvas, int width, int height) {
-            double centerX = lonToPixelX(centerLongitude, zoom);
-            double centerY = latToPixelY(centerLatitude, zoom);
-            double left = centerX - width / 2.0;
-            double top = centerY - height / 2.0;
+            int tileZoom = (int) Math.floor(zoom);
+            double scale = Math.pow(2, zoom - tileZoom);
+            double centerX = lonToPixelX(centerLongitude, tileZoom);
+            double centerY = latToPixelY(centerLatitude, tileZoom);
+            double left = centerX - width / (2.0 * scale);
+            double top = centerY - height / (2.0 * scale);
             int minTileX = (int) Math.floor(left / TILE_SIZE) - 1;
-            int maxTileX = (int) Math.floor((left + width) / TILE_SIZE) + 1;
+            int maxTileX = (int) Math.floor((left + width / scale) / TILE_SIZE) + 1;
             int minTileY = (int) Math.floor(top / TILE_SIZE) - 1;
-            int maxTileY = (int) Math.floor((top + height) / TILE_SIZE) + 1;
-            int tileCount = 1 << zoom;
+            int maxTileY = (int) Math.floor((top + height / scale) / TILE_SIZE) + 1;
+            int tileCount = 1 << tileZoom;
             paint.setStrokeWidth(1f);
             for (int tileX = minTileX; tileX <= maxTileX; tileX++) {
                 int wrappedX = wrapTile(tileX, tileCount);
@@ -461,10 +509,11 @@ public final class MapPickerActivity extends Activity {
                     if (tileY < 0 || tileY >= tileCount) {
                         continue;
                     }
-                    int screenLeft = (int) Math.round(tileX * TILE_SIZE - left);
-                    int screenTop = (int) Math.round(tileY * TILE_SIZE - top);
-                    tileRect.set(screenLeft, screenTop, screenLeft + TILE_SIZE, screenTop + TILE_SIZE);
-                    String key = zoom + "/" + wrappedX + "/" + tileY;
+                    tileRect.set((float) ((tileX * TILE_SIZE - left) * scale),
+                            (float) ((tileY * TILE_SIZE - top) * scale),
+                            (float) (((tileX + 1) * TILE_SIZE - left) * scale),
+                            (float) (((tileY + 1) * TILE_SIZE - top) * scale));
+                    String key = tileZoom + "/" + wrappedX + "/" + tileY;
                     Bitmap bitmap = TileStore.bitmap(key);
                     if (bitmap != null) {
                         canvas.drawBitmap(bitmap, null, tileRect, bitmapPaint);
@@ -475,7 +524,7 @@ public final class MapPickerActivity extends Activity {
                         paint.setStyle(Paint.Style.STROKE);
                         paint.setColor(color("#34414A"));
                         canvas.drawRect(tileRect, paint);
-                        TileStore.request(key, zoom, wrappedX, tileY, this);
+                        TileStore.request(key, tileZoom, wrappedX, tileY, this);
                     }
                 }
             }
@@ -509,8 +558,9 @@ public final class MapPickerActivity extends Activity {
                     continue;
                 }
                 boolean home = Place.KIND_HOME.equals(place.kind);
+                boolean quiet = Place.KIND_QUIET.equals(place.kind);
                 paint.setStyle(Paint.Style.FILL);
-                paint.setColor(color(home ? "#4CA6FF" : "#FFC857"));
+                paint.setColor(color(home ? "#4CA6FF" : quiet ? "#B8A0FF" : "#FFC857"));
                 canvas.drawCircle(x, y, dp(9), paint);
                 paint.setStyle(Paint.Style.STROKE);
                 paint.setStrokeWidth(dp(2));
@@ -518,7 +568,7 @@ public final class MapPickerActivity extends Activity {
                 canvas.drawCircle(x, y, dp(9), paint);
                 textPaint.setColor(color("#111418"));
                 textPaint.setTextAlign(Paint.Align.CENTER);
-                canvas.drawText(home ? "H" : "W", x, y + dp(4), textPaint);
+                canvas.drawText(home ? "H" : quiet ? "Q" : "W", x, y + dp(4), textPaint);
                 textPaint.setTextAlign(Paint.Align.LEFT);
             }
         }
@@ -544,19 +594,40 @@ public final class MapPickerActivity extends Activity {
 
         @Override
         public boolean onTouchEvent(MotionEvent event) {
+            scaleDetector.onTouchEvent(event);
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
-                    getParent().requestDisallowInterceptTouchEvent(true);
+                    disallowParentIntercept(true);
+                    activePointerId = event.getPointerId(0);
                     downX = event.getX();
                     downY = event.getY();
                     lastX = downX;
                     lastY = downY;
                     movedDuringTouch = false;
+                    hadMultiTouch = false;
+                    return true;
+                case MotionEvent.ACTION_POINTER_DOWN:
+                    hadMultiTouch = true;
+                    movedDuringTouch = true;
+                    return true;
+                case MotionEvent.ACTION_POINTER_UP:
+                    // Rebase the drag onto a surviving finger; pointer indices can change when
+                    // either finger is lifted, so never carry pointer-zero coordinates forward.
+                    int lifted = event.getActionIndex();
+                    int activeIndex = event.findPointerIndex(activePointerId);
+                    if (activeIndex < 0 || activeIndex == lifted) {
+                        activeIndex = lifted == 0 ? 1 : 0;
+                        activePointerId = event.getPointerId(activeIndex);
+                    }
+                    lastX = event.getX(activeIndex);
+                    lastY = event.getY(activeIndex);
                     return true;
                 case MotionEvent.ACTION_MOVE:
-                    if (event.getPointerCount() == 1) {
-                        float x = event.getX();
-                        float y = event.getY();
+                    if (event.getPointerCount() == 1 && !scaleDetector.isInProgress()) {
+                        int index = event.findPointerIndex(activePointerId);
+                        if (index < 0) return true;
+                        float x = event.getX(index);
+                        float y = event.getY(index);
                         float dx = x - lastX;
                         float dy = y - lastY;
                         if (Math.abs(x - downX) > tapSlop || Math.abs(y - downY) > tapSlop) {
@@ -568,18 +639,31 @@ public final class MapPickerActivity extends Activity {
                     }
                     return true;
                 case MotionEvent.ACTION_UP:
-                    if (!movedDuringTouch) {
+                    if (!hadMultiTouch && !movedDuringTouch) {
                         centerAt(event.getX(), event.getY());
+                        performClick();
                     }
-                    getParent().requestDisallowInterceptTouchEvent(false);
+                    activePointerId = MotionEvent.INVALID_POINTER_ID;
+                    disallowParentIntercept(false);
                     updateStatus();
                     return true;
                 case MotionEvent.ACTION_CANCEL:
-                    getParent().requestDisallowInterceptTouchEvent(false);
+                    activePointerId = MotionEvent.INVALID_POINTER_ID;
+                    movedDuringTouch = true;
+                    disallowParentIntercept(false);
                     return true;
                 default:
                     return true;
             }
+        }
+
+        @Override public boolean performClick() {
+            super.performClick();
+            return true;
+        }
+
+        private void disallowParentIntercept(boolean disallow) {
+            if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(disallow);
         }
 
         private void moveBy(float dx, float dy) {
@@ -599,33 +683,33 @@ public final class MapPickerActivity extends Activity {
             userMoved = true;
         }
 
-        private double lonToPixelX(double lon, int zoom) {
-            double tiles = 1 << zoom;
+        private double lonToPixelX(double lon, double zoom) {
+            double tiles = Math.pow(2, zoom);
             return ((wrapLongitude(lon) + 180.0) / 360.0) * tiles * TILE_SIZE;
         }
 
-        private double latToPixelY(double lat, int zoom) {
+        private double latToPixelY(double lat, double zoom) {
             double safeLat = clamp(lat, -MAX_LATITUDE, MAX_LATITUDE);
             double latRad = Math.toRadians(safeLat);
-            double tiles = 1 << zoom;
+            double tiles = Math.pow(2, zoom);
             return (1.0 - Math.log(Math.tan(latRad) + 1.0 / Math.cos(latRad)) / Math.PI)
                     / 2.0 * tiles * TILE_SIZE;
         }
 
-        private double pixelXToLon(double x, int zoom) {
-            double tiles = 1 << zoom;
+        private double pixelXToLon(double x, double zoom) {
+            double tiles = Math.pow(2, zoom);
             return wrapLongitude(x / (tiles * TILE_SIZE) * 360.0 - 180.0);
         }
 
-        private double pixelYToLat(double y, int zoom) {
-            double tiles = 1 << zoom;
+        private double pixelYToLat(double y, double zoom) {
+            double tiles = Math.pow(2, zoom);
             double mercator = Math.PI - 2.0 * Math.PI * y / (tiles * TILE_SIZE);
             return Math.toDegrees(Math.atan(Math.sinh(mercator)));
         }
 
-        private double metersPerPixel(double lat, int zoom) {
+        private double metersPerPixel(double lat, double zoom) {
             return Math.cos(Math.toRadians(lat)) * 2.0 * Math.PI * EARTH_RADIUS_METERS
-                    / (TILE_SIZE * (1 << zoom));
+                    / (TILE_SIZE * Math.pow(2, zoom));
         }
 
         private double clamp(double value, double min, double max) {

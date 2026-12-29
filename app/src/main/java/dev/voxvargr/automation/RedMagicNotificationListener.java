@@ -35,6 +35,7 @@ public final class RedMagicNotificationListener extends NotificationListenerServ
         dismissActiveBatteryWarnings("notification access connected");
         try {
             Forwarding.get(this).baseline(getActiveNotifications());
+            PixelLightRuntime.baseline(this, getActiveNotifications(), getCurrentRanking());
         } catch (RuntimeException ignored) {
             AutomationPrefs.log(this, "Notification baseline is unavailable.");
         }
@@ -46,6 +47,7 @@ public final class RedMagicNotificationListener extends NotificationListenerServ
             return;
         }
         Forwarding.get(this).capture(sbn, System.currentTimeMillis());
+        PixelLightRuntime.posted(this, sbn, true, getCurrentRanking());
         if (sbn == null || getPackageName().equals(sbn.getPackageName()) || sbn.isOngoing()) {
             return;
         }
@@ -60,6 +62,7 @@ public final class RedMagicNotificationListener extends NotificationListenerServ
     @Override
     public void onNotificationRemoved(StatusBarNotification notification) {
         Forwarding.get(this).remove(notification, System.currentTimeMillis());
+        PixelLightRuntime.removed(this, notification);
     }
 
     @Override
@@ -72,10 +75,37 @@ public final class RedMagicNotificationListener extends NotificationListenerServ
 
     @Override
     public void onListenerDisconnected() {
+        PixelLightRuntime.listenerLost(this);
         if (activeListener.get() == this) {
             activeListener.clear();
         }
         super.onListenerDisconnected();
+    }
+
+    @Override public void onNotificationRankingUpdate(RankingMap rankings) {
+        super.onNotificationRankingUpdate(rankings);
+        try { PixelLightRuntime.baseline(this, getActiveNotifications(), rankings); }
+        catch (RuntimeException ignored) { PixelLightRuntime.listenerLost(this); }
+    }
+
+    static void refreshPixelBaseline(android.content.Context context) {
+        RedMagicNotificationListener listener = activeListener.get();
+        if (listener != null && listener.workPhoneHandler != null) listener.workPhoneHandler.post(() -> {
+            try { PixelLightRuntime.baseline(listener, listener.getActiveNotifications(), listener.getCurrentRanking()); }
+            catch (RuntimeException ignored) { PixelLightRuntime.listenerLost(listener); }
+        });
+    }
+
+    static void dismissPixelLiveProbeNotification() {
+        RedMagicNotificationListener listener = activeListener.get();
+        if (listener == null || listener.workPhoneHandler == null) return;
+        listener.workPhoneHandler.post(() -> {
+            try {
+                for (StatusBarNotification item : listener.getActiveNotifications())
+                    if ("com.android.shell".equals(item.getPackageName()) && "vox_pixel_probe".equals(item.getTag()))
+                        listener.cancelNotification(item.getKey());
+            } catch (RuntimeException ignored) { }
+        });
     }
 
     static boolean refreshBatteryWarningBlocking() {

@@ -1,0 +1,60 @@
+{
+  "status": "PASS",
+  "scope": "Host compilation, pure math, JSON and non-Android failure behavior only",
+  "androidDeviceTested": false,
+  "javaVersion": "openjdk version \"17.0.20\" 2026-07-21\nOpenJDK Runtime Environment (build 17.0.20+8-1-24.04-Ubuntu)\nOpenJDK 64-Bit Server VM (build 17.0.20+8-1-24.04-Ubuntu, mixed mode, sharing)",
+  "compilerOptions": [
+    "--release",
+    "8",
+    "-Xlint:all",
+    "-Werror"
+  ],
+  "sources": {
+    "src/main/java/vox/brightness/AndroidBrightnessProbe.java": "3a8a7bdd8ba9b667b27084dc978e59e4693d94a2bda81e4cad390571f5c88438",
+    "src/main/java/vox/brightness/CurveWeightEngine.java": "e9d8d976becbb654a525eb43369bf4e316e58c4b23b7aa47b0c9d4c3c87a132b",
+    "src/test/java/vox/brightness/AndroidBrightnessProbeTest.java": "49b1977b657057b64102e4be0aae1adc3dac2b1c31ad4858c81a95412352700b",
+    "src/test/java/vox/brightness/CurveWeightEngineTest.java": "e67f95f67eb9e60a64d82d160eb66f6246eab5c363357ff6b5b570cabe77a646"
+  },
+  "tests": [
+    {
+      "test": "vox.brightness.CurveWeightEngineTest",
+      "status": "PASS",
+      "output": "PASS: 14 test groups; 675806 checks."
+    },
+    {
+      "test": "vox.brightness.AndroidBrightnessProbeTest",
+      "status": "PASS",
+      "output": "AndroidBrightnessProbeTest: all host checks passed; no Android compatibility claim."
+    },
+    {
+      "test": "real probe main",
+      "arguments": [
+        "--user",
+        "0"
+      ],
+      "status": "PASS",
+      "observedStatus": "NOT_ANDROID",
+      "exitCode": 2,
+      "jsonParsed": true
+    },
+    {
+      "test": "real probe main",
+      "arguments": [
+        "--user",
+        "10"
+      ],
+      "status": "PASS",
+      "observedStatus": "NOT_ANDROID",
+      "exitCode": 2,
+      "jsonParsed": true
+    },
+    {
+      "test": "real probe main",
+      "arguments": [],
+      "status": "PASS",
+      "observedStatus": "INVALID_ARGUMENTS",
+      "exitCode": 2,
+      "jsonParsed": true
+    }
+  ]
+}

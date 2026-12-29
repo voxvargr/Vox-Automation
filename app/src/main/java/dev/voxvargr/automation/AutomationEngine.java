@@ -107,8 +107,11 @@ final class AutomationEngine {
         DashcamReminder.reconcile(context);
         startCoolingIfEnabled(context);
         startRedMagicLightsIfEnabled(context);
+        PixelLightRuntime.reconcile(context);
         startVpnPrivateDnsIfEnabled(context);
-        if (workPhonePresenceNeeded(context) && ("boot".equals(reason)
+        PlaceSoundController.reconcile(context);
+        if ((workPhonePresenceNeeded(context) || (PlaceSoundController.enabled(context)
+                && PlaceStore.hasVibratePlaces(context) && !"health check".equals(reason))) && ("boot".equals(reason)
                 || "app launch".equals(reason)
                 || "package replaced".equals(reason)
                 || "health check".equals(reason))) {
@@ -118,6 +121,8 @@ final class AutomationEngine {
 
     void reconcileRuntimeAfterSettingsImport(Context context) {
         SharedPreferences prefs = AutomationPrefs.get(context);
+        // Import clears presence, so release the old phone-local sound snapshot first.
+        PlaceSoundController.reconcile(context);
         // Truck snapshots can contain the already-applied Work profile, so unwind Truck first
         // and Work second to restore the true pre-profile volumes.
         if (prefs.getBoolean(AutomationPrefs.TRUCK_ACTIVE, false)) {
@@ -217,6 +222,9 @@ final class AutomationEngine {
     }
 
     boolean placeTrackingNeeded(Context context) {
+        if (PlaceSoundController.enabled(context) && PlaceStore.hasVibratePlaces(context)) {
+            return true;
+        }
         if (AutomationPrefs.enabled(context, AutomationPrefs.ENABLED_CONTEXT)) {
             return true;
         }
@@ -241,6 +249,8 @@ final class AutomationEngine {
     }
 
     void applyContextProfiles(Context context, String reason) {
+        boolean ownedSound = PlaceSoundController.ownsSound(context);
+        boolean placeSound = PlaceSoundController.reconcile(context) || ownedSound;
         if (!AutomationPrefs.enabled(context, AutomationPrefs.ENABLED_CONTEXT)) {
             return;
         }
@@ -251,6 +261,13 @@ final class AutomationEngine {
         boolean atHome = PlaceStore.insideAny(context, Place.KIND_HOME);
         boolean atWork = PlaceStore.insideAny(context, Place.KIND_WORK);
         boolean night = prefs.getBoolean(AutomationPrefs.NIGHT_MODE, false);
+
+        if (placeSound) {
+            // Keep the existing timeout automation while sound belongs to Places. The last
+            // exit restores the original sound settings without overwriting them with a preset.
+            if (!atWork) setScreenTimeoutSeconds(context, atHome && night ? 120 : 60);
+            return;
+        }
 
         if (atWork) {
             snapshotWorkStateIfNeeded(context);
@@ -285,7 +302,7 @@ final class AutomationEngine {
         if (wasAtWork && !nowAtWork) {
             restoreWorkState(context);
         }
-        if (changed && AutomationPrefs.enabled(context, AutomationPrefs.ENABLED_CONTEXT)) {
+        if (changed || PlaceSoundController.ownsSound(context)) {
             applyContextProfiles(context, reason);
         }
         Forwarding.get(context).reconsiderDelivery();
@@ -310,13 +327,14 @@ final class AutomationEngine {
             putWorkPresence(presenceEditor, update.workPresenceResolved);
             presenceEditor.apply();
         }
-        if (update.changed && AutomationPrefs.enabled(context, AutomationPrefs.ENABLED_CONTEXT)) {
+        if (update.changed || PlaceSoundController.ownsSound(context)) {
             applyContextProfiles(context, reason);
         }
         if (update.changed || update.matched) {
             Forwarding.get(context).reconsiderDelivery();
         }
         return update.matched
+                && (!PlaceSoundController.enabled(context) || update.vibratePresenceResolved)
                 && (!workPhonePresenceNeeded(context) || update.workPresenceResolved);
     }
 
@@ -455,9 +473,7 @@ final class AutomationEngine {
         if (wasAtWork && !nowAtWork) {
             restoreWorkState(context);
         }
-        if (AutomationPrefs.enabled(context, AutomationPrefs.ENABLED_CONTEXT)) {
-            applyContextProfiles(context, (entering ? "entering " : "leaving ") + kind);
-        }
+        applyContextProfiles(context, (entering ? "entering " : "leaving ") + kind);
         Forwarding.get(context).reconsiderDelivery();
     }
 
@@ -504,7 +520,9 @@ final class AutomationEngine {
             snapshotTruckState(context);
             prefs.edit().putBoolean(AutomationPrefs.TRUCK_ACTIVE, true).apply();
             setVolumePercent(context, AudioManager.STREAM_MUSIC, 100);
-            setVolumePercent(context, AudioManager.STREAM_NOTIFICATION, 20);
+            if (!PlaceSoundController.reconcile(context)) {
+                setVolumePercent(context, AudioManager.STREAM_NOTIFICATION, 20);
+            }
             setScreenTimeoutSeconds(context, 15);
             AutomationPrefs.log(context, "Truck profile applied for " + deviceLabel(address, name) + ".");
         } else {
@@ -706,7 +724,10 @@ final class AutomationEngine {
         }
         AutomationPrefs.get(context).edit()
                 .putInt(AutomationPrefs.TRUCK_PREV_MEDIA, audio.getStreamVolume(AudioManager.STREAM_MUSIC))
-                .putInt(AutomationPrefs.TRUCK_PREV_NOTIFICATION, audio.getStreamVolume(AudioManager.STREAM_NOTIFICATION))
+                // Vibrate mode may report zero for a muted stream while retaining its audible
+                // index. Never save that transient zero for a later Truck disconnect restore.
+                .putInt(AutomationPrefs.TRUCK_PREV_NOTIFICATION, PlaceSoundController.ownsSound(context)
+                        ? -1 : audio.getStreamVolume(AudioManager.STREAM_NOTIFICATION))
                 .putInt(AutomationPrefs.TRUCK_PREV_TIMEOUT_MS, timeoutMs)
                 .apply();
     }
@@ -717,8 +738,10 @@ final class AutomationEngine {
         if (audio != null) {
             restoreStream(audio, AudioManager.STREAM_MUSIC,
                     prefs.getInt(AutomationPrefs.TRUCK_PREV_MEDIA, -1));
-            restoreStream(audio, AudioManager.STREAM_NOTIFICATION,
-                    prefs.getInt(AutomationPrefs.TRUCK_PREV_NOTIFICATION, -1));
+            if (!PlaceSoundController.ownsSound(context)) {
+                restoreStream(audio, AudioManager.STREAM_NOTIFICATION,
+                        prefs.getInt(AutomationPrefs.TRUCK_PREV_NOTIFICATION, -1));
+            }
         }
         int timeoutMs = prefs.getInt(AutomationPrefs.TRUCK_PREV_TIMEOUT_MS, -1);
         if (timeoutMs > 0) {
@@ -744,6 +767,7 @@ final class AutomationEngine {
 
     private void restoreWorkState(Context context) {
         SharedPreferences prefs = AutomationPrefs.get(context);
+        if (PlaceSoundController.ownsSound(context)) return;
         if (!prefs.getBoolean(AutomationPrefs.WORK_ACTIVE, false)) {
             return;
         }

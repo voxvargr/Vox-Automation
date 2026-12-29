@@ -61,7 +61,7 @@ final class PlaceStore {
                 number++;
             }
         }
-        String label = Place.KIND_HOME.equals(kind) ? "Home " + number : "Work " + number;
+        String label = Place.kindLabel(kind) + " " + number;
         Place place = new Place(
                 UUID.randomUUID().toString(),
                 kind,
@@ -102,7 +102,8 @@ final class PlaceStore {
         for (Place place : places) {
             if (place.id.equals(id)) {
                 updated.add(new Place(place.id, place.kind, place.name, place.latitude,
-                        place.longitude, place.radiusMeters, place.enabled, wifi.ssid, wifi.bssid));
+                        place.longitude, place.radiusMeters, place.enabled, wifi.ssid, wifi.bssid,
+                        place.vibrate));
             } else {
                 updated.add(place);
             }
@@ -110,9 +111,37 @@ final class PlaceStore {
         save(context, updated);
     }
 
+    static void setVibrate(Context context, String id, boolean vibrate) {
+        List<Place> places = load(context);
+        ArrayList<Place> updated = new ArrayList<>();
+        for (Place place : places) {
+            updated.add(place.id.equals(id)
+                    ? new Place(place.id, place.kind, place.name, place.latitude, place.longitude,
+                    place.radiusMeters, place.enabled, place.wifiSsid, place.wifiBssid, vibrate)
+                    : place);
+        }
+        save(context, updated);
+    }
+
+    static boolean hasVibratePlaces(Context context) {
+        for (Place place : load(context)) {
+            if (place.enabled && place.vibrate) return true;
+        }
+        return false;
+    }
+
+    static boolean vibrateInside(Context context) {
+        SharedPreferences prefs = AutomationPrefs.get(context);
+        for (Place place : load(context)) {
+            if (place.enabled && place.vibrate
+                    && prefs.getBoolean(AutomationPrefs.insideKey(place.id), false)) return true;
+        }
+        return false;
+    }
+
     static WifiUpdate updateInsideStatesFromWifi(Context context, List<WifiFingerprint> visibleWifi) {
         if (visibleWifi == null || visibleWifi.isEmpty()) {
-            return new WifiUpdate(false, false, false, false);
+            return new WifiUpdate(false, false, false, false, false);
         }
         List<Place> places = load(context);
         ArrayList<String> matchedPlaceIds = new ArrayList<>();
@@ -128,7 +157,7 @@ final class PlaceStore {
             }
         }
         if (matchedPlaceIds.isEmpty()) {
-            return new WifiUpdate(false, false, false, false);
+            return new WifiUpdate(false, false, false, false, false);
         }
         boolean matchedWork = false;
         ArrayList<Place> enabledWorkPlaces = new ArrayList<>();
@@ -152,19 +181,28 @@ final class PlaceStore {
         SharedPreferences prefs = AutomationPrefs.get(context);
         SharedPreferences.Editor editor = prefs.edit();
         boolean changed = false;
+        boolean vibratePresenceResolved = true;
         for (Place place : places) {
             if (!place.enabled) {
                 continue;
             }
             boolean inside = matchedPlaceIds.contains(place.id);
             String key = AutomationPrefs.insideKey(place.id);
+            // Partial Wi-Fi evidence cannot establish entry OR exit for a nearby quiet place.
+            // Keep its previous state and let the finite location refresh resolve the boundary.
+            if (!inside && PlaceSoundController.enabled(context) && place.vibrate
+                    && !matchedPlacesAreClearlyAwayFromWork(matchedPlaces,
+                    java.util.Collections.singletonList(place))) {
+                inside = prefs.getBoolean(key, false);
+                vibratePresenceResolved = false;
+            }
             if (prefs.getBoolean(key, false) != inside) {
                 changed = true;
             }
             editor.putBoolean(key, inside);
         }
         editor.apply();
-        return new WifiUpdate(true, changed, workPresenceResolved, matchedWork);
+        return new WifiUpdate(true, changed, workPresenceResolved, matchedWork, vibratePresenceResolved);
     }
 
     static boolean insideAny(Context context, String kind) {
@@ -259,17 +297,20 @@ final class PlaceStore {
         final boolean changed;
         final boolean workPresenceResolved;
         final boolean matchedWork;
+        final boolean vibratePresenceResolved;
 
         WifiUpdate(
                 boolean matched,
                 boolean changed,
                 boolean workPresenceResolved,
-                boolean matchedWork
+                boolean matchedWork,
+                boolean vibratePresenceResolved
         ) {
             this.matched = matched;
             this.changed = changed;
             this.workPresenceResolved = workPresenceResolved;
             this.matchedWork = matchedWork;
+            this.vibratePresenceResolved = vibratePresenceResolved;
         }
     }
 }

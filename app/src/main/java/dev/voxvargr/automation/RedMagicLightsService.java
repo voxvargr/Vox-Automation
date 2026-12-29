@@ -1,9 +1,6 @@
 package dev.voxvargr.automation;
 
 import android.Manifest;
-import android.app.Notification;
-import android.app.NotificationChannel;
-import android.app.NotificationManager;
 import android.app.Service;
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -31,8 +28,6 @@ public final class RedMagicLightsService extends Service {
     static final String ACTION_NOTIFICATION_STROBE = "dev.voxvargr.automation.redmagic_lights.NOTIFICATION_STROBE";
     static final String ACTION_COOLING_LEVEL_CHANGED = "dev.voxvargr.automation.redmagic_lights.COOLING_LEVEL_CHANGED";
 
-    private static final String CHANNEL_ID = "redmagic_lights";
-    private static final int NOTIFICATION_ID = 42;
     // Stock firmware repeats the effect every ~1.94 seconds. Refresh while it is dark.
     private static final long BREATH_COLOR_MS = 1900L;
     private static final long OVERRIDE_RECHECK_MS = 1000L;
@@ -147,8 +142,7 @@ public final class RedMagicLightsService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
-        createChannel();
-        startForeground(NOTIFICATION_ID, buildNotification());
+        OngoingNotification.start(this, "RedMagic lights");
         initializePowerState();
         registerIdleModeReceiver();
         registerPhoneListener();
@@ -197,6 +191,7 @@ public final class RedMagicLightsService extends Service {
         releaseAlertWakeLock();
         executor.shutdownNow();
         AutomationPrefs.log(this, "RedMagic lights service destroyed.");
+        OngoingNotification.stop(this);
         super.onDestroy();
     }
 
@@ -463,30 +458,4 @@ public final class RedMagicLightsService extends Service {
         phoneListenerRegistered = false;
     }
 
-    private void createChannel() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            return;
-        }
-        NotificationChannel channel = new NotificationChannel(
-                CHANNEL_ID,
-                getString(R.string.redmagic_lights_channel_name),
-                NotificationManager.IMPORTANCE_LOW
-        );
-        NotificationManager manager = getSystemService(NotificationManager.class);
-        if (manager != null) {
-            manager.createNotificationChannel(channel);
-        }
-    }
-
-    private Notification buildNotification() {
-        Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                ? new Notification.Builder(this, CHANNEL_ID)
-                : new Notification.Builder(this);
-        return builder
-                .setSmallIcon(R.drawable.ic_launcher)
-                .setContentTitle(getString(R.string.redmagic_lights_notification_title))
-                .setContentText(getString(R.string.redmagic_lights_notification_text))
-                .setOngoing(true)
-                .build();
-    }
 }

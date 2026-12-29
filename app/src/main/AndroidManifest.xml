@@ -1,6 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
-    <!-- The API-26 bridge is lazily loaded only behind ForwardRuntime's SDK guard. -->
+    <!-- Native transport is lazy behind API 26. Shizuku documents API 23 with core
+         desugaring; its provider and Pixel bridge remain disabled below API 37. -->
     <uses-sdk tools:overrideLibrary="go.voxbridge.gojni" />
     <uses-feature
         android:name="android.hardware.bluetooth"
@@ -26,9 +27,16 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
     <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="app.plusos.ai.permission.USE_AI" />
+    <!-- Still used by the existing RedMagic cooling status feature. -->
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- User-selected root backup must inventory installed apps, including apps without launchers. -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:ignore="QueryAllPackagesPermission" />
+    <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.RUN_USER_INITIATED_JOBS" />
@@ -37,6 +45,8 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <queries>
+        <package android:name="app.plusos.ai" />
+        <package android:name="moe.shizuku.privileged.api" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
@@ -55,9 +65,9 @@
         android:allowBackup="false"
         android:fullBackupContent="@xml/private_backup_rules"
         android:dataExtractionRules="@xml/private_data_extraction_rules"
-        android:icon="@drawable/ic_launcher"
+        android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
-        android:roundIcon="@drawable/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.VoxAutomation">
         <activity
@@ -71,6 +81,30 @@
         <activity
             android:name=".MapPickerActivity"
             android:exported="false" />
+        <activity android:name=".FlashActivity" android:exported="false" android:label="Flash-a-holic" />
+        <service android:name=".FlashService" android:exported="false" android:foregroundServiceType="dataSync" />
+        <service android:name=".FlashScheduleJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
+        <provider android:name=".FlashBackupProvider" android:authorities="${applicationId}.flashbackup"
+            android:exported="false" android:grantUriPermissions="true" />
+        <activity android:name=".AiChatActivity" android:exported="true"
+            android:label="Vox — Ask AI" android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize" android:enableOnBackInvokedCallback="true">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/*" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="application/pdf" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
+                <data android:mimeType="application/json" />
+                <data android:mimeType="application/octet-stream" />
+            </intent-filter>
+        </activity>
+        <provider android:name=".AiChatProvider" android:authorities="${applicationId}.aichat"
+            android:exported="false" android:grantUriPermissions="true" />
+        <activity android:name=".PairingApprovalActivity" android:exported="false"
+            android:excludeFromRecents="true" />
         <activity android:name=".TaildropShareActivity" android:exported="true"
             android:label="Vox — Send via Taildrop" android:launchMode="singleTop">
             <intent-filter>
@@ -87,11 +121,43 @@
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="User-enabled private peer connection for notification mirroring and incoming Taildrop files" />
         </service>
+        <provider android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku" android:enabled="@bool/pixel_light_privilege_provider_enabled"
+            android:exported="true" android:multiprocess="false"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+        <service android:name=".PixelLightsService" android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-enabled local Pixel rear light indicators using finite hardware animations" />
+        </service>
+        <service android:name=".PixelLightTileService" android:exported="true"
+            android:label="Pause Pixel lights" android:icon="@drawable/ic_stat_vox"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+        </service>
         <service android:name=".TransferJobService" android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
         <service android:name=".TransferSendService" android:exported="false"
             android:foregroundServiceType="dataSync" />
+        <service android:name=".CallTranscriptJobService" android:exported="false" android:enabled="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <service android:name=".CallTranscriptAutoJobService" android:exported="false" android:enabled="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <receiver android:name=".CallTranscriptAutoReceiver" android:exported="false" android:enabled="false">
+            <intent-filter>
+                <action android:name="android.intent.action.PHONE_STATE" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.USER_UNLOCKED" />
+            </intent-filter>
+        </receiver>
+        <service android:name=".CallTranscriptService" android:exported="false" android:enabled="false"
+            android:foregroundServiceType="dataSync" />
 
+        <service android:name=".PlusAiService" android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-enabled loopback HTTPS API for on-device language models used by approved local applications" />
+        </service>
         <provider
             android:name=".TransferFileProvider"
             android:authorities="${applicationId}.transfer"
@@ -137,6 +203,10 @@
         </service>
 
         <receiver
+            android:name=".TailscaleUpdateReceiver"
+            android:exported="false" />
+        <receiver android:name=".PixelLightDeadlineReceiver" android:exported="false" />
+        <receiver
             android:name=".AutomationReceiver"
             android:enabled="true"
             android:exported="false">
@@ -147,6 +217,8 @@
                 <action android:name="android.intent.action.USER_UNLOCKED" />
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
                 <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.app.action.APP_BLOCK_STATE_CHANGED" />
+                <action android:name="android.app.action.NOTIFICATION_CHANNEL_BLOCK_STATE_CHANGED" />
                 <action android:name="android.intent.action.ACTION_POWER_CONNECTED" />
                 <action android:name="android.intent.action.ACTION_POWER_DISCONNECTED" />
                 <action android:name="android.intent.action.BATTERY_LOW" />
@@ -174,6 +246,17 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/dashcam_mode_widget_info" />
+        </receiver>
+        <receiver
+            android:name=".AiChatWidgetProvider"
+            android:exported="false"
+            android:label="@string/ai_chat_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/ai_chat_widget_info" />
         </receiver>
         <receiver
             android:name=".IncomingSmsReceiver"

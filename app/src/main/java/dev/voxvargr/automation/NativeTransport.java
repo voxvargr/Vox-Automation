@@ -70,6 +70,14 @@ public final class NativeTransport implements AutoCloseable {
     public void sendFile(String id, String target, String name, long size, int ownedFd) { node.sendFile(id, target, name, size, ownedFd); }
     /** Copies a completed private spool file without deleting it; call on a worker. */
     public String receiveFile(String spoolName, int ownedFd) { return node.receiveFile(spoolName, ownedFd); }
+    /** Bounded call-worker HTTP exchange; native always adopts and closes ownedFd when non-negative. */
+    public String callRequest(String requestJson, int ownedFd) {
+        return node.callRequest(requestJson, ownedFd);
+    }
+    /** Private chat HTTP/SSE exchange; native adopts and closes every non-negative ownedFd. */
+    public String chatRequest(String requestJson, int ownedFd) {
+        return node.chatRequest(requestJson, ownedFd);
+    }
     public void cancel(String id) { node.cancel(id); }
     private void refreshNetwork() { if (!closed) { try { networkExecutor.execute(this::publishNetwork); } catch (RuntimeException ignored) { } } }
     private void publishNetwork() {

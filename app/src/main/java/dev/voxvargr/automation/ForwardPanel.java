@@ -21,7 +21,9 @@ final class ForwardPanel {
         Executors.newSingleThreadExecutor(r -> new Thread(r, "vox-setup"));
     private final LinearLayout root;
     private LinearLayout roleControls;
-    private TextView connection, forwardStatus;
+    private TextView connection, forwardStatus, pairingStatus;
+    private Button reviewPairing;
+    private Button testButton;
     private Button modeButton;
     ForwardPanel(Activity a) {
         activity = a;
@@ -33,7 +35,7 @@ final class ForwardPanel {
         root.addView(label("Private device connection", 20));
         connection = label("", 14);
         root.addView(connection);
-        root.addView(action("Sign in / connection status", this::login));
+        root.addView(label("Tailscale sign-in and the shared desktop picker are at the top of Vox's main screen.", 13));
         root.addView(action("Vox device name", this::rename));
         root.addView(label("Notification forwarding", 20));
         Switch enabled =
@@ -50,6 +52,10 @@ final class ForwardPanel {
         root.addView(enabled);
         modeButton = action("Mode: " + modeLabel(), this::chooseMode);
         root.addView(modeButton);
+        pairingStatus = label("", 14);
+        root.addView(pairingStatus);
+        reviewPairing = action("Review device pairing request", this::approve);
+        root.addView(reviewPairing);
         roleControls = column();
         root.addView(roleControls);
         buildRole();
@@ -67,9 +73,11 @@ final class ForwardPanel {
                        }))
                        .setNegativeButton("Cancel", null)
                        .show()));
-        root.addView(action("Connection test", this::test));
+        testButton = action(testLabel(), this::test);
+        root.addView(testButton);
         root.addView(action("Diagnostics", this::diagnostics));
         root.addView(FileTransfers.get(a).createPanel(a));
+        if (!prefs.getString(Forwarding.MODE, "").isEmpty()) runtime.setup();
         refresh();
     }
     LinearLayout view() {
@@ -78,6 +86,12 @@ final class ForwardPanel {
     void refresh() {
         connection.setText(runtime.status());
         forwardStatus.setText(forwarding.status());
+        pairingStatus.setText(forwarding.pairingStatus());
+        JSONObject pending = forwarding.pendingPair();
+        if (pending != null && !PairingNotifications.available(activity))
+            pairingStatus.append("\nPairing notifications are blocked. Review the request below or allow notifications.");
+        reviewPairing.setVisibility(pending == null
+                ? android.view.View.GONE : android.view.View.VISIBLE);
     }
     void destroy() {
         work.shutdown();
@@ -89,20 +103,23 @@ final class ForwardPanel {
     private void buildRole() {
         if (modeButton != null)
             modeButton.setText("Mode: " + modeLabel());
+        if (testButton != null) testButton.setText(testLabel());
         roleControls.removeAllViews();
         String mode = prefs.getString(Forwarding.MODE, "");
+        if ("sender".equals(mode) || "receiver".equals(mode)) {
+            roleControls.addView(action("Choose Tailscale device and pair", this::peers));
+            roleControls.addView(label("Choose the other device, then approve the Vox pairing notification there. "
+                    + "Both devices must be signed in, use opposite roles, and have Vox's connection running. "
+                    + "Open this section on the other device or enable notification forwarding to make it reachable.", 13));
+            roleControls.addView(action("Cancel waiting pairing request", () -> background(() -> {
+                forwarding.cancelPairRequest();
+                runtime.wake();
+                activity.runOnUiThread(this::refresh);
+                return null;
+            })));
+            roleControls.addView(action("Allow pairing notifications", this::notificationPermission));
+        }
         if ("sender".equals(mode)) {
-            roleControls.addView(
-                action("Destination: " + prefs.getString(Forwarding.PEER_NAME, "Choose device"),
-                    this::peers));
-            roleControls.addView(action("Pair with selected receiver", this::pair));
-            roleControls.addView(
-                action("Complete pairing after receiver approval", () -> background(() -> {
-                    runtime.setup();
-                    Forwarding.Reply result = forwarding.pollPair(runtime);
-                    activity.runOnUiThread(() -> message(describe(result)));
-                    return null;
-                })));
             roleControls.addView(action("Choose source apps ("
                     + prefs.getStringSet(Forwarding.PACKAGES, Collections.emptySet()).size() + ")",
                 this::apps));
@@ -121,8 +138,6 @@ final class ForwardPanel {
         } else if ("receiver".equals(mode)) {
             roleControls.addView(label(
                 "This Vox node: " + prefs.getString(Forwarding.NODE_NAME, defaultName()), 14));
-            roleControls.addView(action("Create one-time pairing invitation", this::offer));
-            roleControls.addView(action("Authorize waiting Sender", this::approve));
             roleControls.addView(action("Notification permission and channels",
                 ()
                     -> activity.startActivity(
@@ -161,10 +176,14 @@ final class ForwardPanel {
                         forwarding.cancelAll("mode_changed");
                         prefs.edit().putString(Forwarding.MODE, next).apply();
                         forwarding.onSettingsChanged("mode_changed");
+                        runtime.setup();
                         runtime.reconcile();
                         activity.runOnUiThread(() -> {
                             buildRole();
                             refresh();
+                            if (Build.VERSION.SDK_INT >= 33 && activity.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                                    != PackageManager.PERMISSION_GRANTED)
+                                activity.requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 7045);
                         });
                         return null;
                     });
@@ -260,20 +279,6 @@ final class ForwardPanel {
                 String id = p.optString("id", p.optString("nodeId"));
                 if (id.isEmpty() || id.equals(self))
                     continue;
-                String compatibility = "Not verified";
-                if (choices.size() < 8 && p.optBoolean("online")) {
-                    Forwarding.Reply probe =
-                        runtime.request(id, "/vox/v1/capabilities", "", "{}", 2500);
-                    if (probe.status == 200) {
-                        JSONObject cap = new JSONObject(probe.body);
-                        if (cap.optInt("version") == 1 || cap.optInt("protocolVersion") == 1)
-                            compatibility = "Vox receiver";
-                    } else if (probe.status == 404)
-                        compatibility = "Other device";
-                    else
-                        compatibility = "Unavailable / unknown";
-                }
-                p.put("compatibility", compatibility);
                 choices.add(p);
             }
             String selected = prefs.getString(Forwarding.PEER, "");
@@ -286,99 +291,44 @@ final class ForwardPanel {
                     choices.add(new JSONObject()
                                     .put("id", selected)
                                     .put("name", prefs.getString(Forwarding.PEER_NAME, selected))
-                                    .put("compatibility", "Saved receiver · unavailable"));
+                                    .put("online", false));
             }
             Collections.sort(choices,
-                (a, b)
-                    -> Boolean.compare(!a.optString("compatibility").equals("Vox receiver"),
-                        !b.optString("compatibility").equals("Vox receiver")));
+                (a, b) -> {
+                    int online = Boolean.compare(b.optBoolean("online"), a.optBoolean("online"));
+                    return online != 0 ? online : a.optString("name").compareToIgnoreCase(b.optString("name"));
+                });
             for (JSONObject p : choices)
                 labels.add(p.optString("name", p.optString("hostName", p.optString("id"))) + "\n"
-                    + p.optString("compatibility") + " · "
                     + (p.optBoolean("online") ? "online" : "offline / unknown")
                     + (p.has("lastSeen") ? "\nLast seen: " + p.optString("lastSeen") : ""));
             activity.runOnUiThread(() -> {
                 if (choices.isEmpty()) {
                     message("No visible peers. Sign in and refresh; no destination was changed.");
-                    runtime.endSetup();
                     return;
                 }
                 new AlertDialog.Builder(activity)
-                    .setTitle("Notification destination")
+                    .setTitle("Choose device to pair")
                     .setItems(labels.toArray(new String[0]),
                         (d, w) -> {
                             JSONObject p = choices.get(w);
                             background(() -> {
-                                forwarding.selectPeer(p.optString("id", p.optString("nodeId")),
-                                    p.optString("name", p.optString("hostName")));
-                                runtime.endSetup();
+                                Forwarding.Reply reply = forwarding.requestPair(
+                                    p.optString("id", p.optString("nodeId")),
+                                    p.optString("name", p.optString("hostName")), runtime);
+                                runtime.wake();
                                 activity.runOnUiThread(() -> {
                                     buildRole();
                                     refresh();
+                                    message(describePairResult(reply, p.optString("id", p.optString("nodeId"))));
                                 });
                                 return null;
                             });
                         })
                     .setNeutralButton("Refresh", (d, w) -> peers())
-                    .setNegativeButton("Cancel", (d, w) -> runtime.endSetup())
-                    .setOnCancelListener(d -> runtime.endSetup())
+                    .setNegativeButton("Cancel", null)
                     .show();
             });
-            return null;
-        });
-    }
-    private void pair() {
-        if (prefs.getString(Forwarding.PEER, "").isEmpty()) {
-            message("Choose the Vox receiver first.");
-            return;
-        }
-        EditText secret = input("");
-        secret.setHint("Paste receiver invitation");
-        new AlertDialog.Builder(activity)
-            .setTitle("Pair selected receiver")
-            .setView(secret)
-            .setPositiveButton("Request authorization", (d, w) -> background(() -> {
-                runtime.setup();
-                Forwarding.Reply reply = forwarding.pair(prefs.getString(Forwarding.PEER, ""),
-                    secret.getText().toString().trim(), runtime);
-                activity.runOnUiThread(() -> message(describe(reply)));
-                return null;
-            }))
-            .setNegativeButton("Cancel", null)
-            .show();
-    }
-    private void offer() {
-        runtime.setup();
-        background(() -> {
-            JSONObject offer = forwarding.createPairingOffer();
-            String credential = offer.getString("credential");
-            activity.runOnUiThread(
-                ()
-                    -> new AlertDialog.Builder(activity)
-                           .setTitle("One-time receiver invitation")
-                           .setMessage(
-                               "On the Sender, choose this Vox node and paste this invitation. It "
-                               + "expires in ten minutes. Then authorize the Sender here.\n\n"
-                               + credential)
-                           .setPositiveButton("Copy invitation",
-                               (d, w) -> {
-                                   android.content.ClipData clip =
-                                       android.content.ClipData.newPlainText(
-                                           "Vox pairing invitation", credential);
-                                   if (Build.VERSION.SDK_INT >= 33) {
-                                       android.os.PersistableBundle extras =
-                                           new android.os.PersistableBundle();
-                                       extras.putBoolean(
-                                           android.content.ClipDescription.EXTRA_IS_SENSITIVE,
-                                           true);
-                                       clip.getDescription().setExtras(extras);
-                                   }
-                                   ((android.content.ClipboardManager) activity.getSystemService(
-                                        Context.CLIPBOARD_SERVICE))
-                                       .setPrimaryClip(clip);
-                               })
-                           .setNegativeButton("Close", null)
-                           .show());
             return null;
         });
     }
@@ -387,26 +337,24 @@ final class ForwardPanel {
             JSONObject pending = forwarding.pendingPair();
             activity.runOnUiThread(() -> {
                 if (pending == null) {
-                    message(
-                        "No Sender is waiting. Request pairing on the Sender, then refresh here.");
+                    message("No device is waiting for approval.");
                     return;
                 }
-                new AlertDialog.Builder(activity)
-                    .setTitle("Authorize Sender?")
-                    .setMessage("Verified tailnet node:\n"
-                        + pending.optString("peerID", pending.optString("peerId"))
-                        + "\n\nOnly authorize your intended Sender.")
-                    .setPositiveButton("Authorize", (d, w) -> background(() -> {
-                        forwarding.approvePair();
-                        activity.runOnUiThread(
-                            () -> message("Authorized. Complete pairing on the Sender."));
-                        return null;
-                    }))
-                    .setNegativeButton("Cancel", null)
-                    .show();
+                activity.startActivity(new Intent(activity, PairingApprovalActivity.class)
+                        .putExtra("requestId", pending.optString("requestId")));
             });
             return null;
         });
+    }
+    private void notificationPermission() {
+        if (Build.VERSION.SDK_INT >= 33 && activity.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+            activity.requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 7045);
+        } else {
+            Intent intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, activity.getPackageName());
+            activity.startActivity(intent);
+        }
     }
     private void apps() {
         Set<String> selected =
@@ -686,14 +634,21 @@ final class ForwardPanel {
         runtime.setup();
         background(() -> {
             Forwarding.Reply r = forwarding.test(runtime);
-            activity.runOnUiThread(() -> message(describe(r)));
+            activity.runOnUiThread(() -> {
+                refresh();
+                message(ForwardTestFeedback.describe(r.status, r.body));
+            });
             return null;
         });
     }
+    private String testLabel() {
+        return "receiver".equals(prefs.getString(Forwarding.MODE, ""))
+                ? "Check receiver readiness" : "Send test notification";
+    }
     private void diagnostics() {
         JSONObject n = runtime.nodeStatus();
-        String details = "Vox 0.3.0 · protocol 1\n" + runtime.status()
-            + "\nTailscale " + n.optString("version", "1.104.2") + " · Go 1.27.3"
+        String details = "Vox · notification protocol 1 / pairing 2\n" + runtime.status()
+            + "\nTailscale " + n.optString("version", "1.104.7") + " · Go 1.27.4"
             + "\nNode: " + n.optString("nodeId", "unknown")
             + "\nPending: " + forwarding.pendingCount() + "\n" + forwarding.status();
         new AlertDialog.Builder(activity)
@@ -705,14 +660,47 @@ final class ForwardPanel {
     private String describe(Forwarding.Reply r) {
         try {
             JSONObject b = new JSONObject(r.body);
+            String error = b.optString("error");
+            switch (error) {
+                case "selected_device_unavailable_or_not_vox":
+                    return "Could not reach Vox on that device. Open Vox there, choose the opposite role, and check its Tailscale connection. If the phone has two Tailscale entries, select its Vox entry.";
+                case "update_vox_on_selected_device":
+                    return "Install this Vox version on the selected device too, then try again.";
+                case "choose_opposite_role_on_selected_device":
+                case "opposite_role_required":
+                    return "Choose Sender on one device and Receiver on the other, then pair again.";
+                case "connection_identity_not_ready":
+                case "choose_role_and_connect_vox":
+                    return "Wait for Vox's Tailscale connection to show Connected on both devices, then try again.";
+                case "another_pairing_pending":
+                    return "Another pairing request is waiting. Approve, reject, or cancel it before starting another.";
+                case "pairing_declined":
+                    return "The other device rejected the pairing request.";
+                case "pairing_rate_limited":
+                    return "Too many pairing requests. Wait a minute, then try again.";
+                default: break;
+            }
+            if (r.status == 202) return "Pairing request sent. Approve the Vox notification on the other device; pairing finishes automatically.";
+            if (r.status == 200 && b.has("pairId")) return "Paired successfully.";
             return b.optString("message",
                 b.optString("error",
                     r.status >= 200 && r.status < 300
                         ? "Request saved. Follow the pairing status on both phones."
-                        : "Request unavailable (" + r.status + ")."));
+                        : "Request unavailable (" + r.status + ").")).replace('_', ' ');
         } catch (Exception e) {
             return "Request status: " + r.status;
         }
+    }
+    private String describePairResult(Forwarding.Reply reply, String peerId) {
+        // An automatic poll may finish before the initial request returns.
+        try {
+            if ("pairing_configuration_changed".equals(new JSONObject(reply.body).optString("error"))) {
+                JSONObject pair = forwarding.pairState();
+                if (pair.optBoolean("paired") && peerId.equals(pair.optString("peerId"))
+                        && !forwarding.hasPendingPairRequest()) return "Paired successfully.";
+            }
+        } catch (Exception ignored) { }
+        return describe(reply);
     }
     private void background(Callable<?> task) {
         work.execute(() -> {

@@ -1,0 +1,2 @@
+# Optional offline desktop recovery tool only. The Android application adds no dependency.
+cryptography==51.0.1

@@ -5,6 +5,10 @@ import android.content.SharedPreferences;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
+import android.provider.Settings;
+
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 final class VpnPrivateDnsController {
     private static final String MODE_OFF = "off";
@@ -80,17 +84,37 @@ final class VpnPrivateDnsController {
     }
 
     private static Result setPrivateDnsMode(Context context, String mode, boolean managed, String reason) {
-        RootShell.ShellResult result = new RootShell().run(
-                "settings put global private_dns_mode " + RootShell.quote(mode),
-                ROOT_TIMEOUT_MS
-        );
+        return setPrivateDnsMode(context, mode, managed, reason,
+                () -> Settings.Global.getString(context.getContentResolver(), "private_dns_mode"),
+                target -> new RootShell().run(
+                        "settings put global private_dns_mode " + RootShell.quote(target),
+                        ROOT_TIMEOUT_MS));
+    }
+
+    // Read live state on every reconciliation; a saved managed flag cannot prove the setting.
+    // Injectable I/O keeps the no-root and failed-read paths testable without changing global DNS.
+    static Result setPrivateDnsMode(Context context, String mode, boolean managed, String reason,
+                                   Supplier<String> readMode,
+                                   Function<String, RootShell.ShellResult> writeMode) {
+        String currentMode = null;
+        try {
+            currentMode = readMode.get();
+        } catch (RuntimeException ignored) {
+            // Some firmware restricts this read. Retain the existing root enforcement path.
+        }
+        boolean alreadyApplied = mode.equals(currentMode);
+        RootShell.ShellResult result = alreadyApplied
+                ? new RootShell.ShellResult(true, 0, "")
+                : writeMode.apply(mode);
         if (result.success) {
-            AutomationPrefs.get(context).edit()
-                    .putBoolean(AutomationPrefs.VPN_PRIVATE_DNS_MANAGED, managed)
-                    .apply();
+            SharedPreferences prefs = AutomationPrefs.get(context);
+            if (prefs.getBoolean(AutomationPrefs.VPN_PRIVATE_DNS_MANAGED, false) != managed) {
+                prefs.edit().putBoolean(AutomationPrefs.VPN_PRIVATE_DNS_MANAGED, managed).apply();
+            }
             String label = MODE_OFF.equals(mode) ? "off" : "provider hostname";
-            String message = reason + "; Private DNS set to " + label + ".";
-            AutomationPrefs.log(context, message);
+            String message = reason + "; Private DNS "
+                    + (alreadyApplied ? "already " : "set to ") + label + ".";
+            if (!alreadyApplied) AutomationPrefs.log(context, message);
             return new Result(true, message);
         }
         String message = reason + "; Private DNS change failed: " + result.output;

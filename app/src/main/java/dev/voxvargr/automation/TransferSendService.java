@@ -2,11 +2,18 @@ package dev.voxvargr.automation;
 
 import android.app.Service;
 import android.content.Intent;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
+
+import java.util.HashSet;
+import java.util.Set;
 
 /** Android 8–13 finite, user-started dataSync fallback; also receives notification Cancel actions. */
 public final class TransferSendService extends Service {
-    private final java.util.Set<String> active = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<>());
+    // Service lifecycle and notification ownership are serialized on Android's main thread.
+    private final Set<String> active = new HashSet<>();
+    private final Handler main = new Handler(Looper.getMainLooper());
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         if (android.os.Build.VERSION.SDK_INT < 26) { stopSelf(startId); return START_NOT_STICKY; }
@@ -19,15 +26,25 @@ public final class TransferSendService extends Service {
             if (active.isEmpty()) stopSelf(startId);
             return START_NOT_STICKY;
         }
-        startForeground(FileTransfers.NOTIFICATION_ID, files.progressNotification(batch));
+        OngoingNotification.startTransfer(this, files.progressNotification(batch));
         if (active.add(batch)) files.io.execute(() -> {
-            try { files.runBatch(batch, () -> {
-                android.app.NotificationManager manager = getSystemService(android.app.NotificationManager.class);
-                try { manager.notify(FileTransfers.NOTIFICATION_ID, files.progressNotification(batch)); } catch (SecurityException ignored) { }
-            }); }
+            try {
+                files.runBatch(batch, () -> main.post(() -> {
+                    if (active.contains(batch)) {
+                        OngoingNotification.updateTransfer(this, files.progressNotification(batch));
+                    }
+                }));
+            }
             finally {
-                active.remove(batch);
-                if (active.isEmpty()) { stopForeground(true); stopSelf(); }
+                main.post(() -> {
+                    if (!active.remove(batch)) return;
+                    if (active.isEmpty()) {
+                        OngoingNotification.stop(this);
+                        stopSelf();
+                    } else {
+                        OngoingNotification.updateTransfer(this, files.progressNotification(active.iterator().next()));
+                    }
+                });
             }
         });
         return START_NOT_STICKY;
@@ -35,6 +52,9 @@ public final class TransferSendService extends Service {
 
     @Override public void onDestroy() {
         for (String batch : active) FileTransfers.get(this).cancelBatch(batch);
+        active.clear();
+        main.removeCallbacksAndMessages(null);
+        OngoingNotification.stop(this);
         super.onDestroy();
     }
     @Override public IBinder onBind(Intent intent) { return null; }

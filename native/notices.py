@@ -20,11 +20,11 @@ while remaining:
             modules[module["Path"]] = (module.get("Version", ""), Path(location))
 
 sections = ["Vox Automation embedded transport - third-party notices\n\n"
-            "Tailscale v1.104.2, stock Go 1.27.3, x/mobile 81131f6468ab.\n"
+            "Tailscale v1.104.7, stock Go 1.27.4, x/mobile 81131f6468ab.\n"
             "Licenses below are collected from modules in the Android arm64 production dependency graph.\n"
             "Android arm/386/amd64 use the same module licenses. Tailscale includes the reviewable Vox adapter.\n"]
 go_root = Path(subprocess.check_output(["go", "env", "GOROOT"], text=True).strip())
-modules["Go standard library and runtime"] = ("go1.27.3", go_root)
+modules["Go standard library and runtime"] = ("go1.27.4", go_root)
 for name, (version, directory) in sorted(modules.items()):
     files = sorted(path for path in directory.iterdir() if path.is_file() and path.name.upper().startswith(("LICENSE", "COPYING", "NOTICE", "PATENTS", "AUTHORS")))
     sections.append("\n" + "=" * 78 + "\n" + name + " " + version + "\n")

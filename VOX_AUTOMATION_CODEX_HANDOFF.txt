@@ -1,4 +1,15 @@
 VOX AUTOMATION - CODEX PROJECT HANDOFF
+CURRENT UPDATE - 2026-12-29, 0.10.0-alpha2 / code 40:
++plus AI now replaces Call transcripts. It provides a user-enabled localhost
+HTTPS adapter for stock Budgie and text-chat compatible clients, using the
+original +PLUS AI Binder service. Root trust installation/export is explicit;
+reboot and physical testing remain required. Empty queue releases Vox's model
+lease after 30 seconds, without cancelling another app's generation.
+Read docs/plus-ai-adapter.md and docs/verification-plus-ai-2026-12-29.md.
+Old phone jobs/components and the Windows transcript worker are retired; do not
+re-enable them. Saved recordings/transcripts, separate desktop chat, Tailscale
+identity, notification forwarding and ordinary file transfers are preserved.
+
 Prepared 2026-10-28 (America/Chicago)
 Repository: https://github.com/voxvargr/Vox-Automation.git
 Branch: main
@@ -18,7 +29,12 @@ feature implementation, phone reset, production enrollment or release publicatio
 The user will push the prepared repo. No copied Codex chat/session is needed to
 maintain the current app: source, instructions and verification are in this clone.
 
-1. CURRENT APP AND PROJECT STATUS
+CURRENT-SOURCE NOTE (2026-12-06): Sections 1-14 preserve the original 0.3.0
+migration record. Later `SUBSEQUENT` entries are authoritative for newer source;
+the current source is 0.9.11/code 36. In particular, read the final entries and
+its linked documents before treating an earlier pending statement as current.
+
+1. HISTORICAL MIGRATION-BASELINE APP AND PROJECT STATUS
 
 Package/namespace: dev.voxvargr.automation
 Version: 0.3.0, versionCode 5
@@ -435,3 +451,664 @@ was unavailable. This root TXT is therefore the requested final destination;
 a Desktop copy is no longer an outstanding task. The optional exporter is kept
 for convenience. Review/commit/push through local Git or GitHub Desktop remains
 for the user because this session could not create .git/index.lock.
+
+SUBSEQUENT ADAPTIVE BRIGHTNESS IMPLEMENTATION - 2026-10-28
+The user later supplied the local brightness ZIP and requested implementation.
+The pending-feature/archive-unavailable statements above describe the earlier
+migration. Version 0.4.0/code 6 now integrates top-level brightness controls,
+finite privileged native operations, private snapshots and a recovery journal.
+Original starter sources are retained under extras/adaptive-brightness-starter/.
+Read docs/adaptive-brightness.md, docs/brightness-compatibility.md and
+docs/verification-0.4.0.md for current behavior and fresh verification. Physical
+phone weighting, foldable behavior and restore acceptance remain unverified.
+No personal device was installed, reset or unenrolled for this implementation.
+
+SUBSEQUENT 0.4.3 LIVE REPAIR - 2026-10-28
+The user explicitly connected Pixel and RedMagic test phones wirelessly. The
+legacy store-wide mDirty flag was confirmed as an unrelated overblocking gate;
+actual curve/owner checks now remain authoritative. Foldable inactive panels
+use prior per-physical-screen evidence scoped to build/user/adapter, with current
+ownership checks and pending live status. One universal 0.4.3/code 9 APK was
+installed on both, preserving each phone's settings. Pixel +20 was verified on
+both active panels separately and across a fold transition; RedMagic remained
+at its original +10 after successful apply/restore/no-op checks. No reset,
+uninstall, enrollment or private-data export was performed. See
+docs/verification-0.4.3.md for exact checks, APK hash and remaining evidence gates.
+
+SUBSEQUENT 0.4.4 SHARED STATUS NOTIFICATION - 2026-10-28
+Services and outgoing transfer jobs now share one ongoing notification ID/channel.
+Read docs/ongoing-notification.md before changing ownership or teardown; Android
+FGS and UIDT cleanup differ. The app includes a button opening Android controls
+for only the Ongoing activity category; no root/framework hiding was introduced.
+Version 0.4.4/code 10: 94 JVM tests, 42 isolated Android instrumentation tests
+(11 new notification cases), 11 pump regressions and 32 mocked cooling checks
+passed; lint zero errors/89 warnings. Artifact, hash and limits are recorded in
+docs/verification-0.4.4.md. User explicitly requested no phone installation and
+saving VoxAutomation-0.4.4-debug.apk at repository root. That copy was hash-checked;
+no personal device was changed or release published. Existing brightness work
+and the 0.4.3 physical evidence remain intact.
+
+SUBSEQUENT 0.5.0 MANUAL CALL-TRANSCRIPT MILESTONE - 2026-10-29
+Version 0.5.0/code 12 adds a manual `Check recordings` path for a user-selected
+Recordings/calls SAF tree, a dedicated authenticated streamed call-job protocol
+through the existing embedded tsnet node, and verified exact-stem TXT/structured
+JSON sidecar return. The Android coordinator keeps encrypted durable job state,
+binds each source to its original tree, rechecks source hashes, fails closed on
+sidecar conflicts, and acknowledges only read-back-verified output. It does not
+overwrite BCR's same-stem metadata JSON.
+
+The new `desktop-worker/` is a local Python worker with a durable SQLite queue,
+FFmpeg, whisper.cpp, optional sherpa-onnx diarization, loopback LM Studio summary,
+and hash-verified staging into a configured local Proton Drive folder. Its
+normal-user Task Scheduler installer is optional and was not registered. Local
+Proton-folder copies do not prove cloud synchronization. A separately named
+`dev.voxvargr.bcrgui` companion source under the external working repository
+reads the returned sidecars while retaining playback/timestamp seeking.
+Multiple phone StableIDs can be allowlisted simultaneously. Each job is bound to
+the WhoIs-authenticated uploading peer, and every status/download/ACK enforces
+that owner; there is no active-device selector to switch between phones.
+
+The implemented path is manual only. Automatic telephony/call-end triggering,
+unattended reconciliation, a physical BCR phone/tailnet round trip, real
+multi-speaker diarization quality, private/long/noisy call accuracy, and actual
+Proton cloud confirmation remain pending. A public one-speaker JFK fixture is
+desktop functional evidence, not those acceptance results. Read
+docs/call-transcripts.md, docs/verification-0.5.0.md, desktop-worker/README.md,
+and the implementation update in
+docs/requirements/CALL_TRANSCRIPTION_DESKTOP_PLAN.txt before continuing.
+
+SUBSEQUENT 0.5.1 RECURSIVE BCR DISCOVERY - 2026-10-29
+Version 0.5.1/code 13 makes the manual call scan recursive for BCR layouts that
+place OGG/Opus files in subfolders. Traversal is bounded by total entry count and
+depth and rejects cyclic/ambiguous document identities rather than queueing a
+partial snapshot. Every encrypted source row retains its exact opaque parent
+document ID; sidecar detection, duplicate stems, recovery, source revalidation,
+and TXT/structured-JSON creation are all scoped to that parent. Legacy 0.5.0
+rows are treated as root-owned only after exact direct-membership validation.
+The desktop protocol is unchanged. The main screen now leaves everyday toggles
+visible and gives adaptive brightness, RedMagic, Tailscale/files, call
+transcripts, permissions/maintenance, and places independent remembered
+collapsible sections. Host JVM/lint/build plus API 36 instrumentation/UI evidence
+and the absent physical nested-BCR/tailnet gate are recorded in
+docs/verification-0.5.1.md. The delivered debug APK is
+F:\PhoneTranscripts\VoxAutomation-0.5.1-debug.apk with SHA-256
+0177134a75e688b150fa33cb48e96fe5f3bfb1ca01c03a959db041d5277c8c17.
+The production worker still listens on 100.89.212.32:8766 and its doctor check
+passes. A hidden limited-user scheduled task named Vox Call Transcript Worker is
+registered for user logon. It was not started over the current manual listener;
+the next actual logon is still the startup acceptance gate.
+
+SUBSEQUENT 0.5.2 BCR OGG/OPUS COMPATIBILITY - 2026-10-29
+Both physical phones proved 0.5.1 recursion reached their configured
+primary:Recordings/Calls content but reported zero eligible audio. Official BCR
+uses `.oga` for Ogg/Opus; both the Android and desktop allowlists had omitted
+that suffix. Version 0.5.2/code 14 accepts `.oga` end to end, retains `.ogg` and
+`.opus`, rejects disguised final suffixes, and reports supported-name,
+unavailable-size, empty, oversized, and other/sidecar counts. When SAF omits a
+usable size, background scanning probes descriptor metadata but remains
+fail-closed if no positive bounded length is available.
+
+The production queue was empty before a controlled worker update. The installed
+worker package was refreshed and the normal-user Vox Call Transcript Worker
+scheduled task was started successfully; it is Running and listening on
+100.89.212.32:8766 with all doctor checks ready. Android JVM/lint/build and API
+36 instrumentation evidence are in docs/verification-0.5.2.md.
+The new in-place update artifact is
+F:\PhoneTranscripts\VoxAutomation-0.5.2-debug.apk with SHA-256
+a8ccd925dd0096dec3aba901907f82516809411d453a4a55e8e76fa577e727ee.
+Physical `.oga` upload/processing/return on both phones remains the next gate.
+
+SUBSEQUENT 0.5.3 BOUNDED RETRIES AND FAILURE INDICATORS - 2026-10-29
+Version 0.5.3/code 15 gives verified desktop processing at most three durable
+attempts. Retryable work is explicit; a third pipeline failure or an immediate
+source/result integrity failure becomes terminal so later calls continue. Vox
+requires strict terminal/attempt metadata, rehashes and rebinds the unchanged
+source, then no-overwrite creates/readback-verifies an owned exact-parent
+`<stem>.transcript.failed.json`. Valid transcript sidecars take precedence, and
+the manual summary separates failed from pending jobs.
+
+Vox Call Library 1.15.3/code 1015003 shows a small document icon beside duration
+for an exact-stem transcript and a red close-circle for a terminal failure marker;
+transcript wins if both exist. Its final debug APK is
+F:\PhoneTranscripts\VoxCallLibrary-1.15.3-debug.apk, SHA-256
+dce403dd63db42a00ab87b021783f28ec5c71796af83f41a1d8a9d4e83903552.
+The Vox APK is F:\PhoneTranscripts\VoxAutomation-0.5.3-debug.apk, SHA-256
+33bd5b5b2a92462058e44cf964f535fd50704d7e4235246dcd8fce21ef5b8fbd.
+
+Android verification: 118 JVM tests, lint zero errors/95 warnings, APK builds,
+and 50 isolated API 36 instrumentation tests passed. The final desktop suite is
+22/22 and compileall passed. The worker package was installed with one controlled
+scheduled-task restart; it is Running on 100.89.212.32:8766 and resumed the durable
+128-job RedMagic queue. A later snapshot showed 30 complete, one active, 97 queued,
+zero errors, and all 128 originals staged locally. Phone status plus DB ownership
+accounted for 17 verified RedMagic returns/ACKs. Proton cloud sync, Pixel return,
+physical failure-marker/red-X behavior, model quality, and automatic call-end work
+remain separate gates. Read docs/verification-0.5.3.md for the complete evidence
+and the one inherited Karma test-runner gap.
+
+SUBSEQUENT 0.5.4 DIRECT DEVICE APPROVAL PAIRING - 2026-10-29
+Version 0.5.4/code 16 replaces the notification setup UI's invitation copy and
+manual completion with Sender/Receiver selection, a visible-tailnet-peer picker,
+and an approval notification on the selected compatible Vox device. Either role
+can initiate; the requester finishes automatically. Standalone Tailscale and Vox
+remain separate node identities, so a non-Vox target receives no false success.
+Existing pairs are preserved until replacement approval. Requests bind verified
+StableIDs, installations, roles, configuration and exact IDs; temporary credentials
+stay encrypted, expire in ten minutes and differ from permanent pair tokens.
+Pairing does not enable forwarding or broaden source-app rules.
+
+Artifact: F:\Vox-Automation\VoxAutomation-0.5.4-debug.apk, 90,410,863 bytes,
+SHA-256 6f50af029863849fa018b81705e09efe5c590ca64773e35837d26ed76c924c67.
+The debug certificate matches this workstation's documented 0.5.2/0.5.3 APKs.
+Fresh checks passed: 118 JVM tests, 14 bridge and six patched-adapter host tests,
+11 pump checks, 32 mocked cooling checks, all 63 isolated API 36 instrumentation
+tests, APK builds, lint zero errors/96 warnings, signature and alignment.
+No physical phone, production enrollment, or desktop worker was changed.
+Read docs/embedded-forwarding.md and docs/verification-0.5.4.md for the new flow,
+evidence boundaries, and remaining physical phone approval/background checks.
+
+SUBSEQUENT 0.5.5 TRUTHFUL TEST RESULTS AND PHYSICAL DELIVERY - 2026-10-29
+Version 0.5.5/code 17 fixes the Receiver showing a Sender-only Connection test
+error and the Sender describing a successful event ACK as unfinished pairing.
+Sender now offers Send test notification, validates exact event ID/durability,
+and separately reports saved, Android posted, blocked or unconfirmed posting.
+Receiver offers Check receiver readiness, explicitly a local pairing/switch/
+permission/channel check. It does not contact the Sender or claim delivery.
+Tests avoid duplicate worker sends and recheck pair/cancellation before commit.
+
+Both user phones were identified and their installed 0.5.4 bytes matched the
+delivered APK. A physical RedMagic test already reached Pixel and was posted,
+confirming the reported errors were misleading test feedback for that pair.
+Both phones then received a compatible 0.5.5 in-place update with their existing
+pairing/roles/settings retained. The new Sender test confirmed Pixel saved and
+Android posted; Pixel's local readiness also passed. No re-pair/reset occurred.
+
+Artifact: F:\Vox-Automation\VoxAutomation-0.5.5-debug.apk, 90,415,569 bytes,
+SHA-256 947e3e21aea105226188231adb7c64d74637b273d0dbcd4cefcd09cb91c0aa75.
+The certificate remains this workstation's existing debug identity. Fresh checks:
+127 JVM tests, 75 isolated emulator tests, APK builds, lint zero errors/96 warnings,
+signature/alignment and final diff checks passed. Native/AAR inputs were unchanged.
+Read docs/verification-0.5.5.md for physical device/build observations and remaining
+Doze/reboot/network-transition acceptance limits. Worker/transcript state was not
+changed and no instrumentation fixtures ran on the phones.
+
+SUBSEQUENT 0.6.0 OPTIONAL PIXEL LIGHT CONTROLS - 2026-10-31
+User requested the full Pixel lighting plan using original Java code, root and
+Shizuku, hardware animation equivalents, and optional Gemini/camera/microphone.
+The user subsequently set Android 12/API31 as Vox's minimum; compatibility below
+Android12 is no longer required. Package and existing settings/roles are retained.
+Read docs/pixel-lights.md, docs/pixel-light-research.md and
+docs/verification-0.6.0.md. Pixel ring operation itself requires API37 capabilities
+and user-recorded physical checks; it starts Off. No phone acceptance is prefilled.
+New code uses the existing listener and shared ongoing status, and explicitly
+routes posted forwarded alerts without changing durable delivery/ACK ownership.
+Settings schema5 preserves imports1-5 and forces Pixel control Off on import.
+Unresolved stock-light recovery blocks a new takeover and remains private/local.
+
+Build/JVM/lint and final APK checks passed: 169 JVM tests, lint zero errors/183
+warnings, signature and 16KiB ZIP alignment; 11 pump and 32 mocked cooling checks.
+Final isolated emulator results: API36 all83 instrumentation tests; API31 eight
+Pixel tests; API37 seven passed plus one expected SDK<37 assumption skip.
+These do not prove root/Shizuku hardware access, LED expiry, reboot/Doze or power.
+No phone, enrollment, worker, Git remote or release publication was changed.
+Artifact: F:\Vox-Automation\VoxAutomation-0.6.0-debug.apk, 93,468,784 bytes,
+SHA256 239027a00584e24748dcd4bd21c775c44b36d56a5466de0ccc9ec7ca1420fcba.
+Certificate remains the workstation's 5698d734...c5a3db debug signing identity.
+
+SUBSEQUENT 0.7.0 AMBIENT PIXEL LIGHTING AND LIVE FIXES - 2026-10-31
+Version 0.7.0/code 20 adds optional ambient lighting between alerts, its own
+appearance and screen/quiet/DND choices, and native finite-alert/ambient queuing.
+Ambient starts Off at brightness 10 with software cap 25; it does not consume the
+normal alert budget. Master/pause/Battery Saver/camera/posture guards and the
+unplugged low-battery cutoff (default 15%) apply.
+Continuous ambient is a separately validated closed hardware loop; finite alerts
+remain bounded. Stop clears pending and active effects. Unknown camera state
+stops guard-dependent ambient, posture sensors include ambient-only demand, and
+failed stops remain explicitly unconfirmed. No permanent wake lock/frame loop.
+Playback now deduplicates unchanged effects and renews at the real lease deadline;
+diagnostics distinguish cached capability checks from current runtime state.
+
+After the user's report, live inspection found no selected notification sources
+and the screen-on gate. The user confirmed ordinary notification light operation
+after a controlled synthetic test. The final APK was installed compatibly on the
+identified rooted Pixel 11 Pro Fold/Android 17/CD1A.261005.003, retaining app data.
+Ambient submission, notification override/return and bounded helper recovery were
+checked using protected reversible debug probes; temporary source/settings and
+synthetic notifications were removed. Ambient was restored Off for customization.
+A predecessor candidate had 63 sec screen-off/no-resubmission evidence; the final
+APK repeated a shorter interval and the normal notification lifecycle. These
+are controller/native lifecycle checks, not optical, power or overnight proof.
+No physical-phone instrumentation fixtures, uninstall or identity reset occurred.
+
+Artifact: F:\Vox-Automation\VoxAutomation-0.7.0-debug.apk, 93,530,892 bytes,
+SHA256 55027e185e43da0749f330fa42a375591c0588787c9a3c0976aa54081f085a3d.
+Same workstation certificate. Fresh checks: 194 JVM tests, 91 API36 instrumentation
+tests, 15 API37 passed plus one expected skip, lint 0 errors/190 warnings, signature,
+16 KiB alignment, 11 pump and 32 mocked cooling checks. API31 was not rerun.
+Read docs/pixel-lights.md and docs/verification-0.7.0.md for setup, exact-byte
+evidence and remaining optical/Doze/reboot/Shizuku/power gates. No release or push.
+
+SUBSEQUENT 0.7.1 PIXEL BRIGHTNESS AND IDLE FADE - 2026-11-01
+Version 0.7.1/code21 sets new and once-upgraded light brightness to90%, including
+existing app/rule/call/DND overrides. Later customization is retained. Finite
+effects drop10 percentage points each10 seconds to25%; fresh notifications restart
+their own fade. Ambient starts/caps at90%, drops10 points each idle hour to25%,
+and resets on interactive unlocked use. Elapsed realtime includes sleep; full
+app-process restart/explicit disable starts a new idle session. Alert preemption
+and same-runtime helper recovery preserve ambient age. Hourly dimming uses sparse
+allow-while-idle alarms, stops scheduling at25%, and catches up delayed delivery.
+All existing safety guards, finite leases, budget and uncertain-stop reporting
+remain. Read docs/pixel-lights.md and docs/verification-0.7.1.md.
+
+Fresh build:201 JVM tests; API37 targeted Pixel integration/runtime:24 passed plus
+one expected skip; lint0 errors/190 warnings;11 pump/32 mocked cooling checks;
+APK signature/16KiB alignment/hash passed. Native AAR remained up-to-date.
+Artifact: F:\Vox-Automation\VoxAutomation-0.7.1-debug.apk,92,528,059 bytes,
+SHA256 220496447e6979284225b76b8fe961b97b967d337f95900054851eef29d123a3.
+Same workstation signer. No physical-phone install or optical/overnight/Doze/power
+acceptance, API31/36 instrumentation rerun, commit/push or release publication.
+
+SUBSEQUENT 0.8.0 OPTIONAL AUTOMATIC CALL TRANSCRIPTS - 2026-11-03
+Version 0.8.0/code 22 adds default-Off automatic call-end transcription.
+After an observed answered telephony call ends and aggregate call state is
+idle, regular persisted Android jobs wait at least five seconds, perform
+finite scan/upload/result-return slices, and release the embedded connection
+between checks. Pending work uses bounded backoff; boot/unlock/app resume
+recover durable opportunities. Ringing and connected calls pause automatic
+transfers. Android may defer jobs for network, quota, or idle limits.
+Independent optional completion and terminal-failure/conflict notifications
+have durable suppression and omit call names/content. The optional under-
+five-second filter measures staged audio; exactly five seconds is allowed.
+Unknown duration is withheld while filtering is enabled. Existing manual
+checks, exact-parent/hash ownership, failure sidecars, desktop peer identity,
+and the authenticated worker protocol remain in use. Interrupted JSON
+returns recover by job lookup, and cancellation generations protect later
+runs. No desktop worker or native protocol change is required.
+Read docs/call-transcripts.md and docs/verification-0.8.0.md for current
+validation. No physical phone installation, reset, enrollment, or private
+call-content inspection is implied by source/build/emulator checks. Physical
+unattended call-end, Doze/reboot, dual-SIM/OEM, and power acceptance remain.
+
+SUBSEQUENT 0.8.1 RECEIVED-FILE NOTIFICATION OPEN - 2026-11-03
+Version 0.8.1/code 23 makes saved Taildrop file notifications launch Android's
+file-opening chooser directly for their exact file, with read-only URI access.
+Private inbox and saved document selection reuse the existing Open behavior.
+Full receipt identifiers keep separate chooser PendingIntents even when ID
+hashes collide. Native transport, channels, file providers, and save state are
+unchanged. Read docs/verification-0.8.1.md for fresh build/test evidence.
+225 JVM tests, seven focused Android storage/notification tests on each isolated
+API31/API36 emulator, 11 pump checks, and 32 mocked cooling checks passed.
+Lint passed with zero errors/200 warnings; signature, 16KiB alignment, and copied
+APK hash passed. Artifact: F:\Vox-Automation\VoxAutomation-0.8.1-debug.apk,
+92,560,919 bytes, SHA256
+0f536a224ebdb692d83089a61f7d04f6871aeb016f4caa565dec0a0e8c4d0d67.
+Same workstation signer as 0.8.0. No physical phone was installed or changed;
+real viewer/provider/OEM behavior remains separate from intent-level checks.
+
+SUBSEQUENT 0.8.2 BATTERY AUDIT AND STATUS DEDUPLICATION - 2026-11-04
+Read BATTERY_OPTIMIZATION_AUDIT.md before changing ongoing notification caching,
+unblock recovery or interpreting the supplied BBS report. The report confirms low
+estimated Vox energy (0.607478mAh), 1801 Android notification-post wakelock counts,
+19 health wakeups and six ambient deadlines; the large manual Swift backup
+confounds overall drain. Exact historical notification origin is not proven.
+Plain unchanged ongoing status is now skipped without skipping startForeground,
+UIDT associations, transfer progress/actions or asynchronous ownership refresh.
+Own notification-unblock events refresh unchanged status without periodic polling.
+VPN/DNS enforcement reads live settings before redundant root writes; unreadable
+state retains the existing root path. Advisory ID7046 no longer collides with
+pairing ID7045. Optional VoxBattery metadata logs default Off. Watchdog/ambient
+scheduling, message/rule paths, native transport and system power settings remain.
+Original versus optimized API37 fixture:12 unchanged callbacks produced12 versus
+zero Android updates, excluding initial FGS. This is not physical battery proof.
+Fresh checks:232 JVM;API37 123passed/2expected skips;API31 focused28passed/8skips;
+lint0errors/200warnings;11pump/32mocked cooling checks;signature/16KiB alignment.
+Artifact:F:\Vox-Automation\VoxAutomation-0.8.2-debug.apk,93608036bytes,SHA256
+2b60787f02a5279300957d7dd17ed3e79ef932eaa5fdd5bb2fa951085cad1d1a.
+Same workstation5698d734...c5a3db signer. No physical phone installation, enrolled
+tailnet change, global power/kernel change,commit/push or release publication.
+
+SUBSEQUENT 0.9.0 LOCAL AI CHAT - 2026-11-06
+Version0.9.0/code25 adds an optional original Java chat screen, camera/gallery/
+document/share attachments and separate desktop-chat Python helper. The existing
+tsnet node carries authenticated fixed-port8767 /voxchat/v1 traffic with owned
+FD uploads/SSE. PC jobs, peer/session/upload ownership, durable identical retries,
+background detach/resume, local image/document followups, source-linked research
+and explicit Stop are separate from the existing notification/file/call protocols.
+Android credentials/state/attachments are encrypted no-backup; seekable temporary
+camera output is normalized/encrypted and removed. PC parsing runs with resource
+limits. Model text has no arbitrary network/PC tool authority.
+
+Inference must acquire the cooperative AutoDev marker exclusively. Foreign or
+ambiguous markers remain untouched; busy jobs wait without model calls. Unknown
+inference cancellation retains the helper-owned reservation for explicit recovery.
+No production helper or real model was started, no Hermes/LM Studio settings were
+changed, and no physical phone was installed. Real JIT/vision/search quality,
+physical Android/tailnet behavior and runtime stop acknowledgement remain gates.
+Read docs/ai-chat.md, desktop-chat/README.md and docs/verification-0.9.0.md.
+
+Fresh checks:241 JVM;52 helper tests;full pinned Go/adapter suites;API31 isolated
+9 chat and47 existing instrumentation;11pump/32mocked cooling;lint0errors/220warnings;
+signature/16KiB alignment. Actual emulated Camera capture/review/return produced
+the Vox thumbnail and removed temporary plaintext; this is not physical proof.
+Artifact:F:\Vox-Automation\VoxAutomation-0.9.0-debug.apk,92829207bytes,SHA256
+d505741fe906d17f32f80a61d9fb80ae65ed41303ea105548ea155d7e9865800.
+Same workstation signer. No commit/push, release or production enrollment.
+
+SUBSEQUENT AUTHORIZED WINDOWS SIGN-IN HELPER SETUP - 2026-11-06
+The user authorized automated sign-in startup and both-phone configuration.
+Task "Vox AI Chat Helper" now runs hidden as the normal Interactive/Limited Vox
+account, delay30sec, IgnoreNew, unlimited runtime, Tailscale-readiness retries
+and3 one-minute scheduler retries. Readback and an actual scheduled start passed;
+a fresh Windows logon/reboot has not been exercised. Source launchers and their
+real Windows PowerShell5.1 regressions are under desktop-chat/.
+Private runtime is F:\VoxChatData\chat-config.json, data under its data/ folder,
+listening only100.89.212.32:8767. Both current Vox phones are allowlisted.
+Exports are connections\Pixel fold.voxchat.json and connections\RM11P.voxchat.json;
+keep private/outsideGit. Earlier AppData exports retain the same credential.
+The scheduled process could not see the original AppData config despite the same
+SID; the fixed-disk private directory resolved that context difference. PS5 native
+argument quoting and Limited-account private logging were also tested/fixed.
+User reports Pixel "Connected to the selected PC" after import/Refresh. This is
+physical authenticated connection/catalogue evidence, not a model/vision answer.
+Negative HTTP probes reject missing token401 and non-allowlisted desktop403.
+No agent test prompt, model load, Hermes/AutoDev mutation, phone reset/install or
+file transfer was performed. See docs/verification-0.9.0.md activation section.
+
+SUBSEQUENT 0.9.1 WEB RETRIEVAL/TERMINAL STATUS FIX - 2026-11-06
+Version0.9.1/code26 +helper0.1.1 require readable fetched evidence, support bounded
+compressed pages/tables and supplied-link fallback, and fit source excerpts into
+the real context budget. US dailyweather uses exact city/state geocoding and
+dated NWS forecast periods. Unsupported dates/ambiguous places/stale data fail
+visibly. Followups cannot inherit a place across an unrelated topic change.
+Android uses ordinary FD pipes plus native envelopes and exact-subscription
+binding; completed saved results cannot regress to a disconnected warning.
+Fresh checks:241JVM,79helper,13isolatedAPI31chatinstrumentation;lint0errors/220warnings;
+signature/16KiB alignment. Real gpt-oss-20b +publicNWS accepted the screenshot's
+exactquestion andtomorrowfollowup; finalrerun included correct local issue time.
+Inference alwaysheldtheexclusivecooperativemarker;Hermes/AutoDev/LMsettingsuntouched.
+Productionhelperrestartedidle;authnegativeprobes401/403. Nophysicalphoneupdate.
+Artifact:F:\Vox-Automation\VoxAutomation-0.9.1-debug.apk,93968156bytes,SHA256
+f5726ab9935a08411d8177f96421a884966a44a7b63a7829ced1a9e7cd6630c9.
+Sameworkstationsigner. Read docs/verification-0.9.1.md; vision/physical/newlogon
+andgeneralwebqualityremainseparategates. No commit/push/release publication.
+
+SUBSEQUENT 0.9.2 EDITABLE CHAT INSTRUCTIONS/WIDGET - 2026-11-06
+Android0.9.2/code27 +helper0.1.2 add per-type encrypted phone prompt overrides,
+private live-reloaded PC defaults and FOSS Tk editor. Desktop shortcut is
+"Vox AI Chat Instructions"; settings at F:\VoxChatData\data\chat-prompts.json.
+Absent phoneoverride followsPC; explicitempty iscore-only. Fixedauthority/source/
+clockrules remain; acceptedrunprompt isdurable andseparatefromrawbody/hash.
+Static VoxAIChat widget openschatwithimmutableexplicitActivitytoken; noperiodicwork.
+Fresh242JVM,108helper,18API31chat/widgetinstrumentation;lint0errors/222warnings.
+Actualemulatorpromptsave/reopen andplacedwidgettap->chat passed; no phoneinstall.
+Artifact:F:\Vox-Automation\VoxAutomation-0.9.2-debug.apk,93996749bytes,SHA256
+eabf4fae8ee0aa430bdaa5107b78a7634561d1e1cb58c19978d85d2c3a0c7a10.
+Sameworkstationsigner;signature/alignmentpassed. Helperactivatedidlewithowned
+maintenancelease;authprobes401/403. RealprompttestcouldnotgeneratebecauseLMStudio
+localserverwasunreachable; noLMStudio/serverstartorreconfigurationperformed.
+Read docs/verification-0.9.2.md for exactlimits andremainingphysical/realmodelgates.
+
+SUBSEQUENT 0.9.3 CHAT THREAD/KEYBOARD FIX - 2026-11-06
+Version 0.9.3/code28 adds a same-Activity full-screen thread opened by tapping
+conversation text. Back returns to settings; system Back closes the keyboard
+first. Settings/preview scroll above a pinned IME-inset composer. Short keyboard
+windows reduce input height/hide attachment controls, and very short landscape
+windows hide the thread toolbar until the keyboard closes. Draft, selected
+options, accepted run and screen-owned subscription remain. Blue source rows are
+hidden in history/live output, retaining structured source records and plain text.
+Streaming preserves older-history reading position; recreation retains mode and
+scroll without putting private text in the saved-instance Bundle.
+Read docs/verification-0.9.3.md. Fresh242JVM,23chat/layout checks on each isolated
+API31/API36 emulator,lint0errors/222warnings,11pump/32mocked cooling passed.
+Real portrait/landscape keyboards and full cursor/Send visibility were inspected.
+Native/helper source unchanged; verified source-built AAR reused. Signature,
+16KiB alignment, manifest/version and copy hash passed. All32unrelated tracked
+diff sections retained byte-for-byte; no commit/push or physical phone install.
+Artifact:F:\Vox-Automation\VoxAutomation-0.9.3-debug.apk,94005665bytes,SHA256
+a78c7509ee3390b3a51bdd153df9d29da3d8180c6e787c85f46ef49005e5a895.
+Same workstation signer. Requested Taildrop delivery: Pixel embedded Vox node
+accepted the APK (CLIexit0); RedMagic Vox node was offline and returned502/exit1.
+The latter still needs an online Vox connection with Receive files enabled.
+Delivery does not prove installation or physical OEM/foldable keyboard behavior.
+
+SUBSEQUENT 0.9.4 APPROVED LAUNCHER AND NOTIFICATION ICONS - 2026-11-10
+The user approved the gold orbital globe launcher and plain monochrome icon,
+then requested a separate lower-right up/down arrow variant for files/transcripts.
+The final arrow revision has no badge background/cutout, preserves the full globe
+and puts the up arrow almost touching the lower-right circle. Adaptive mipmaps
+retain the approved PNG bytes and add a themed monochrome layer on API33+.
+All notification small icons now use dedicated transparent vectors. Files and
+call-transcript work/results use ic_stat_vox_transfer; every other Vox notice
+uses ic_stat_vox. The Pixel tile also uses plain monochrome. Shared ID7043
+selects the badge from explicit owner classification (including API31-33 manual
+transcription), retains it through text updates, and returns to plain when the
+last transfer ends. Existing channels, FGS/UIDT ownership, cleanup, deduplication,
+settings and private state remain. Read docs/verification-0.9.4.md and the final
+design/icon-review-v2/ assets; v1 preserves the original approval preview.
+
+Fresh checks:242JVM;11pump/32mocked cooling;lint0errors/222warnings;verified
+unchanged real source-builtAAR/fourABIs/ELFalignment. Initial integrated build:
+API31 42passed/8expectedskips and API36 50passed, zero failures. Final revised
+arrow APK rebuilt/linted and passed7focused API36 drawable/routing checks.
+Signature, unchanged workstation signer,16KiBZIPalignment,version and copyhash
+passed. Both task-owned emulators were shut down. Unrelated dirty work preserved.
+Artifact:F:\Vox-Automation\VoxAutomation-0.9.4-debug.apk,94603019bytes,SHA256
+38843a1707e37baa96f5f166bab5baf5df74ba4399d91ca2eb89d1b5a1399cfb.
+No physical phone install/reset, tailnet/desktop-helper/Hermes/AutoDev/LMStudio
+change, commit/push or release publication. Physical OEM appearance is separate.
+
+SUBSEQUENT 0.9.5 LOCK-SCREEN NOTIFICATION CARD ICON REPAIR - 2026-11-10
+User screenshots showed correct transfer statusbar icon but oldgreen shield on
+a received-file lockscreen card. 0.9.4 still packaged the original drawable at
+oldApplicationInfo iconID0x7f030002. It is now an alias to approved goldmipmap;
+the old compiled shield XML is absent. NotificationIcons.apply centralizesall9
+production smallicons and requests the documented card smallicon preference on
+API37+ only. Olderfirmware can enforce launcherbadges; no privileged permission,
+largeicon/customlayout, channel/ID, fileURI, service/jobownership or statechange.
+Read docs/verification-0.9.5.md. Exact OEMcache cause/physicalbuild remainunverified.
+
+Freshchecks:242JVM;lint0errors/221warnings;negative legacyresource regression
+failedonoriginal0.9.4 as expected, then passednew0.9.5. API36 52passed/1expected
+API37skip, API37 14passed. AOSP17 publicflag enabled, postedhint retained and
+actualsynthetic card screenshot shows monochrometransfer icon. Firstoptional
+screenshottest had an externaldirectory harnessfailure; cachepathfix andfinal
+14case rerunpassed. Finalcompact APKentries matchtestedpayload; signercertificate,
+signature/16KiB alignment/version/copyhash verified. NativeAAR unchanged. Both
+ownedemulators stopped; unrelateddirtywork retained. No physicalinstall/reset,
+desktophelper/tailnet/Hermes/AutoDev/LMStudio change, commit/push or publication.
+Artifact:F:\Vox-Automation\VoxAutomation-0.9.5-debug.apk,94602353bytes,SHA256
+192c1b3a0e497129e9c015affde6d6c3b6cfb183a81bb2ff6f191dcb0f075696.
+Aftercompatiblephoneupdate, dismissoldfilecard andreceiveafreshfile tocheck
+physicalOEMlockscreen; no stale-bitmap refresh is claimed from emulatorproof.
+
+SUBSEQUENT 0.9.6 EMBEDDED TAILSCALE UPDATE - 2026-11-16
+Version 0.9.6/code31 updates the embedded transport from Tailscale1.104.2 to
+1.104.7 and its stock Go toolchain from1.27.3 to1.27.4. Preserve the source-built
+gomobile bridge, fourABIs, Taildrop receive/spool/cancellation adapter, node
+identity/state and existing forwarding/files/transcription/chat contracts.
+The user authorized this dependency update, without adding a self-updater.
+The daily/opportunistic release checker remains advisory-only.
+Fixed full upstream refresh on version/provenance changes so builds cannot mix
+old/new source. Removed gomobile init's unpinned gobind@latest side effect;
+actual tool and native payload build information is checked before provenance
+is written. The four patched upstream Taildrop files are unchanged in1.104.7.
+
+Fresh checks: real native/adapter tests and module integrity passed;242 JVM tests;
+lint0errors/221warnings;11pump/32mocked cooling checks. Source-refresh tests:
+10passed/2privileged-symlink skips, including actual Windows junction rejection
+and interrupted-copy/activation recovery. Four ABIs, 31 license sets, actual
+Go1.27.4/Tailscale1.104.7 payloads, 16KiB ELF/ZIP alignment and final signature/
+copyhash passed. Signer matches the actual local0.9.5 certificate:
+5698d734ba882adcc3e19e3b059fb771de945dfd85fb8991b96b8bf095c5a3db.
+API36:37passed; API31:36passed/1expected API36-only fixture skip.
+Both same-key0.9.5->0.9.6 emulator updates retained synthetic private
+file/preferences hashes; both real JNI startup/restart tests passed. Enrollment
+was not performed; live phone login/Doze/network-switch acceptance is separate.
+Both owned emulators stopped. No phone install/reset, updater, desktop/helper/
+Hermes/AutoDev/LMStudio change, commit/push or publication. Unrelated dirty work
+preserved. Read docs/verification-0.9.6.md for exact checks and limits.
+Artifact:F:\Vox-Automation\VoxAutomation-0.9.6-debug.apk,94761701bytes,SHA256
+8ed1af1a6108b560ede0373c9877887ca2e434f489d6c16ca69a00846ee68721.
+Future Tailscale updates must retain package/signing identity and existing
+settings/enrollment/pairing; do not uninstall or reset merely to update transport.
+
+SUBSEQUENT 0.9.7 D&D CHAT / APP-TEST READINESS - 2026-11-17
+Current source is 0.9.7/code32 with one D&D category. Vox keeps its own chats and
+LM Studio generation while sharing the separate knowledge service's source
+classifications, verified printed pages and retained research with Hermes.
+Read docs/dnd-knowledge.md, docs/verification-dnd-chat-2026-11-16.md and the
+fresh docs/verification-dnd-chat-2026-11-17.md readiness record. The concise
+handoff is docs/HANDOFF-DND-VOX-2026-11-17.md.
+
+Fresh checks:243 JVM tests reran/passed; debug/instrumentation assembly and lint
+tasks passed with unchanged outputs/analysis reused (0errors/221warnings).
+198 helper tests passed/1environment skip; separate real-PDF integration passed
+with fake vision. API36 isolated chat tests:23/24initially passed, then all5
+layout tests passed after correcting the emulator keyboard setup. Every one of
+the24selected chat tests passed, without Android source/test changes.
+Final APK signature, full ZIP integrity, 16KiB ELF/ZIP alignment, manifest,
+fourABIs and ready/build-copy hashes passed. Existing machine signer retained.
+
+The existing PC chat helper was not running; its existing scheduled task was
+started after confirming no admitted work/pending conclusion saves. Private
+listener/authentication checks passed. LM catalog discovery sees both Android
+default models. Knowledge-service read-only health passed with156sources and
+4960chunks at the observed time, but the full import and many edition/page/tag
+reviews remain incomplete. Active import/vision work was preserved. No real
+model generation, physical phone install/reset, new backup, key/config change,
+knowledge-project change, commit/push or publication was performed.
+Artifact:F:\Vox-Automation\VoxAutomation-0.9.7-debug.apk,94761705bytes,SHA256
+0c5021dc22c14a547a3114f92d1b614be959e8ef9540a818e582bcac2814c9f6.
+Use the readiness record's classified5e2014 first-test prompt. Full-library,
+real-model and physical-phone acceptance remain separate gates.
+
+SUBSEQUENT 0.9.8 SHARED TAILSCALE DESKTOP - 2026-12-01
+Version 0.9.8/code33 adds one top-level Tailscale desktop selection and sign-in
+panel for both chat and call transcripts, without importing connection files or
+tokens. Explicit selection uses authenticated private-tailnet membership and
+actual-socket WhoIs; legacy credentials remain usable during the transition.
+Every result remains bound to its authenticated uploading phone StableID.
+Per-desktop chat state/exact retries and each queued recording's original worker
+are preserved. See docs/desktop-connection.md and docs/verification-0.9.8.md.
+
+Saved APK copies: F:\Vox-Automation\VoxAutomation-0.9.8-debug.apk and
+F:\PhoneTranscripts\VoxAutomation-0.9.8-debug.apk; same APK for both phones.
+Both 94,783,081bytes, SHA256
+13234e787b6fe76b4eb71fda46241f366319fd11f4179c9799e14ba5c0e47204.
+Existing local signer retained. Build/245JVM/lint0errors223warnings passed;
+API31 all43 selected tests passed; API36 38passed/5 layout failures with a
+SystemUI ANR owning input focus. A focused rerun was started after dismissal,
+then further testing was stopped at the user's request; no rerun result claimed.
+Signature, CRC, fourABIs and16KiBELF/ZIP alignment passed. Native source-built
+Tailscale1.104.7/Go1.27.4 pins retained. Helpers:326chat passed/2optional skips,
+29worker passed; two-phone token-free ownership tests passed.
+
+PC helper configs switched to tailnet with other fields hash-preserved. Worker
+0.1.1 installed; chat0.1.4 uses the source checkout. Both existing tasks initially
+started successfully. At the last check call worker remained Running, while chat
+was Ready with no8767 listener; it needs starting before chat use. No further
+runtime check/restart followed the user's stop-testing instruction. Both owned
+emulators closed; no physical phone installation/reset/enrollment, Hermes/AutoDev/
+LMStudio settings change, commit/push or release publication occurred.
+
+SUBSEQUENT 0.9.9 PLACES VIBRATE MODE - 2026-12-06
+Version0.9.9/code34 adds Quiet places through current location/map and a separate
+default-Off Vibrate at selected places master. Each Home/Work/Quiet place has
+Vibrate here; legacy Home/Work remains unselected, new Quiet defaults selected.
+The user explicitly chose normal Vibrate with alarms audible. Calls/notifications/
+system sounds use Android ringer vibrate; media, alarms and in-call audio are
+untouched. No direct alarm mutation or automatic DND rule remains. Read
+docs/verification-0.9.9.md before changes.
+Durable first-entry sound ownership survives overlap/restart and releases on last
+exit/disable/deselection/removal/import; failed restore retains recovery. Existing
+context/Truck notification writes cannot override it or save transient muted0.
+Timeout/Truck media automation remains. Nearby partial Wi-Fi evidence preserves
+prior presence and allows finite GPS fallback. No new periodic GPS refresh was
+added for quiet mode. Settings schema6 exports the new fields and accepts1-5
+with masterOff/default legacy opt-out; sound recovery is never portable.
+Fresh263JVM tests, APK/testAPK/lint0errors224warnings; isolatedAPI31 andAPI36 each
+22tests passed, including real Android ringer/stream state and exact media/alarm
+preservation plus synthetic place transitions. UI/map inspected. Same local0.9.8
+signer, CRC/fourABIs/16KiB ZIP alignment/copyhash verified; unchanged pinned native
+source-built bridge reused. Both task-owned emulators stopped. Physical location/
+vibration/Doze/reboot acceptance remains separate. No phoneinstall/reset, commit/
+push/publication or desktop/helper/Hermes/AutoDev/LMStudio change.
+Artifact:F:\Vox-Automation\VoxAutomation-0.9.9-debug.apk,94799489bytes,SHA256
+f69eeb46c267cca391748bf2853f0d5d18175950d0c46cfbab74de3f7c19afcb.
+
+SUBSEQUENT 0.9.10 PLACES MAP PINCH ZOOM - 2026-12-06
+Version0.9.10/code35 adds native ScaleGestureDetector pinch zoom to the existing
+OpenStreetMap picker. Fractional zoom2-19 keeps the geographic focus under the
+fingers; integer OSM tile requests use scaled destinations. Pointer IDs preserve
+drag handoff and multi-touch cannot accidentally recenter the pin. Single-finger
+drag/tap, +/- and Save pin remain. Radius stays in meters; user zoom blocks a late
+GPS recenter. Existing Places/sound/network/settings behavior is preserved.
+Read docs/verification-0.9.10.md before changing gestures/projections.
+Fresh263JVM, debug/testAPK and lint0errors223warnings passed. API31/36 task-owned
+emulators eachpassed19tests:8real-detector gesture checks +11Places regressions.
+Initial fixtures were corrected for Android's public minimum scaling span, not
+by weakening production thresholds. Independent source/geometry review passed.
+Signaturematches actual0.9.9; CRC/fourABIs/16KiB ZIP alignment/copyhash verified.
+Unchanged pinned source-built native bridge reused. No phoneinstall/reset,
+commit/push/release publication or desktophelper/Hermes/AutoDev/LMStudio change.
+At user's request, Pixel embedded Vox node accepted Taildrop transfer at11:21;
+CLIexit0 confirms sender acceptance, not physical installation or touch feel.
+Artifact:F:\Vox-Automation\VoxAutomation-0.9.10-debug.apk,94799493bytes,SHA256
+6ba83641342bee6b48cc1cb007becda370a66eeebc8ffe77f4cb54d4e4d34960.
+
+SUBSEQUENT 0.9.11 LM STUDIO REPORTS AND MODEL SIZES - 2026-12-06
+Android 0.9.11/code 36, chat helper 0.1.5 and transcript worker 0.1.2 add bounded
+LM Studio error/warning reports and chat download-size labels. Preserve raw model
+IDs, peer/job/source ownership, encrypted Android status, existing retries and
+uncertainty/lease rules. Correlated logs never prove idle or clear a marker.
+Read docs/verification-0.9.11.md for behavior, artifact and acceptance gaps.
+Fresh checks passed: 267 JVM, 383 chat helper (2 skips), 41 worker, 17 isolated
+API31 tests, lint 0 errors/223 warnings, 11 pump and 32 cooling regressions.
+Unchanged source-built AAR, signer and 16 KiB alignment were verified.
+Saved APK: VoxAutomation-0.9.11-debug.apk, 94,815,877 bytes, SHA256
+fe210305962cb8ad28ba2cbb7dd89ec8f96c46231698404d295d4abbce902fa0.
+Idle PC helpers were backed up and activated; private configs and owned rows were
+unchanged. No real model request or phone install. The original interrupted
+reservation is retained for explicit recovery.
+
+
+SUBSEQUENT 0.10.0-alpha1 FLASH-A-HOLIC PREVIEW - 2026-12-28
+The actual incoming source was 0.9.13/code38 with 256 dirty/untracked entries;
+existing work was preserved. Version0.10.0-alpha1/code39 adds the final main-screen
+Flash-a-holic section and real encrypted selective backup/recovery workflows.
+Read docs/flash-a-holic.md, docs/flash-backup-format-v1.md and
+ docs/verification-flash-a-holic-2026-12-28.md for exact coverage and fresh evidence.
+This is a preview, not full Swift Backup replacement acceptance. Same-build raw
+app-data restores require exact version/signer and retain before-images with a
+pending-operation journal. Cross-ROM raw data, own encrypted Vox/node identity,
+key-bound state, system-policy replay and unknown ecosystem contracts stay gated.
+Original module ZIPs are matched exactly; installed directories remain recovery
+tars, never repacked installers. Multiple embedded Taildrop destinations reuse the
+existing transport/services. Acceptance does not attest a remote checksum; local
+copies are not automatically deleted. No native pin, production service, phone,
+Hermes/Goose/AutoDev/LMStudio setting or shared inference marker was changed.
+The original comprehensive user goal is saved in
+ docs/requirements/FLASH_A_HOLIC_GOAL.txt; remaining adapters are documented.
+
+FLASH-A-HOLIC FINAL LOCAL BUILD AND ACCEPTED CLARIFICATIONS - 2026-12-29
+User accepts whole ordinary-file backup without bespoke app parsers, excludes
+non-restorable key-bound state, and prioritizes exact original module installer
+ZIPs without needing root-framework identification. Whole private/shared roots,
+external app roots, actual provider-owner CE/DE snapshots and custom paths are
+selectable; live system/provider snapshots remain raw/manual recovery evidence.
+Modules resolve local-first then exact declared GitHub releases. Every ZIP entry
+is size/CRC checked; no newer substitution or installed-directory repackaging.
+Missing installers remain capture failures even if installed files are preserved.
+Package Manager sessions now restore exact base/split APK sets. Before-images,
+boot-bound uncertain-operation recovery and import-revision binding are retained.
+Fresh300JVM,20coreAndroid tests each onAPI31/36,20ongoing-notification tests onAPI36,
+8offlinePython,11pump and32mockedcooling checks passed; lint0errors240warnings.
+IsolatedAPI31AVD wipe-data then freshAPK/password portable-settings recovery passed;
+actual physical su, ROM migration and live peer-transfer acceptance remain gates.
+Existing2GiB transfer limit remains; larger backups use local/provider export.
+No attested remote checksums/direct remote browser/incremental storage/automatic
+peer send/boot partitions. Module installation and system-policy replay are manual.
+Saved:F:\Vox-Automation\VoxAutomation-0.10.0-alpha1-debug.apk,96401090bytes,SHA256
+bce685992ca08691b2fcbf8eb61710a5ea2bf314006c44f947a1a90aeec4d541.
+Signer matches actual local0.9.11;16KiB alignment/fourABIs/CRC/copyhash verified.
+Read docs/verification-flash-a-holic-2026-12-28.md for exact evidence and limits.

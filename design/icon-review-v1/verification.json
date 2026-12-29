@@ -1,0 +1,43 @@
+{
+  "app_master_size": [
+    1254,
+    1254
+  ],
+  "notification_render_checks": {
+    "24": {
+      "bounds": [
+        2,
+        4,
+        22,
+        20
+      ],
+      "transparent_fraction": 0.6597
+    },
+    "48": {
+      "bounds": [
+        4,
+        7,
+        44,
+        41
+      ],
+      "transparent_fraction": 0.7109
+    },
+    "512": {
+      "bounds": [
+        49,
+        83,
+        463,
+        429
+      ],
+      "transparent_fraction": 0.7657
+    }
+  },
+  "svg_android_paths_identical": true,
+  "preview_only": true,
+  "sha256": {
+    "app-icon-master.png": "1e26357764b9eb8b29e7fdacc550d60f827bf9b8075adb278bd5e0923a074280",
+    "notification-icon.svg": "ee794730e74404aefe842d785b4ef1329514be00377b2c58ba5effbf67eff4d2",
+    "ic_stat_vox.xml": "3c4496c53bda97dcc57ceacd493a36f68614a1eb16e43900f5c7228fffe6bca5",
+    "icon-preview.png": "96868cfbdd52301e44cb4b33e43ff1cb71c221d31f58883674e1b832e632567a"
+  }
+}

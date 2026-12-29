@@ -1,0 +1,59 @@
+VALIDATION OF THE VOX ADAPTIVE BRIGHTNESS STARTER
+
+Result: PASS for the host checks listed below.
+
+Command run from this folder:
+
+    python3 run-host-tests.py --report VALIDATION.json
+
+Compiler and source compatibility
+---------------------------------
+All four Java source files compiled together using OpenJDK 17 and:
+
+    --release 8 -Xlint:all -Werror
+
+This checks Java 8 language/API compatibility and treats compiler warnings as
+errors. No Android framework JAR or third-party dependency was required for
+these host checks. Android classes used by the probe are resolved at runtime.
+
+Curve weight engine
+-------------------
+PASS: 14 test groups; 675806 checks.
+
+Coverage includes known brighter/dimmer values, exact neutral output,
+immutable baseline storage, repeated derivation from the original baseline,
+minimum-limited dimming, invalid constraints, floating-point overflow,
+malformed curves, and deterministic monotonicity checks across curves and
+preference weights. The large check count includes generated property checks;
+it does not represent that many independent test scenarios or devices.
+
+Read-only capability probe
+--------------------------
+All host checks passed, including JSON escaping and serialization, explicit
+user argument validation, bounded output, and truthful failure outside Android.
+
+The real probe entry point was also launched for user 0, user 10, and without
+arguments. Each produced exactly one parseable JSON record, exit code 2, and
+no stderr. The first two reported NOT_ANDROID and the missing-argument case
+reported INVALID_ARGUMENTS. None claimed mutation readiness or compatibility.
+
+Limits of this validation
+-------------------------
+No Android device was connected or tested. Nothing was installed on or written
+to the user's phone. The supplied probe contains no brightness write operation.
+
+These checks do not verify Android hidden API access, Binder permissions,
+root transport, DEX packaging, an OEM's live mapper, configuration persistence,
+foldable panel handling, native learning behavior, or apply/restore. Those
+require the actual Vox integration and the focused device tests in the prompt.
+
+The read-only probe is deliberately incomplete as an apply prerequisite: it
+does not establish original override provenance or capture all configuration
+metadata. The integrating agent must implement those requirements before
+enabling configuration writes.
+
+Reproducibility
+---------------
+VALIDATION.json records the compiler options, observed results, and SHA-256
+hash of each tested Java source file. The test runner uses a temporary build
+directory and can be rerun without installing dependencies into this folder.

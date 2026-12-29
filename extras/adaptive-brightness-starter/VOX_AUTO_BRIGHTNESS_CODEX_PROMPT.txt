@@ -1,0 +1,272 @@
+IMPLEMENT THIS FEATURE IN THE EXISTING VOX AUTOMATION APP
+
+Feature: Adaptive brightness preference — Dimmer / Neutral / Brighter
+
+USER INTENT
+
+I like Android's automatic/adaptive brightness, but its normal choices can be too dim or too bright. Add a preference weight in Vox Automation that nudges its choices up or down while Android continues doing the automatic work. The number does NOT need to mean an exact percentage of slider travel, perceived brightness, or measured output. Preserve Android's smart behavior as far as the native implementation permits.
+
+Use root, with no LSPosed/Xposed dependency, separate companion app, permanently running root helper, second light-sensor controller, brightness polling loop, accessibility service, or screen overlay. A short helper process that applies a configuration and exits is acceptable. An existing Vox automation may explicitly trigger a finite operation.
+
+Implement the actual integration, UI, state management, and meaningful tests. Start by reading this repository's AGENTS.md and inspecting its existing root execution, settings, UI, automation actions, persistence, logging, and tests. Reuse those conventions. Preserve unrelated work. Do not assume a package name, source layout, root library, Compose usage, or Android SDK level from this brief. Prefer existing/FOSS dependencies.
+
+If the companion starter directory is present, reuse/adapt its Java core and read-only probe; both are Kotlin-interoperable. If only this prompt was pasted, implement the contracts described below. The starter is not an installable app or a complete Android backend. Its host tests do not establish device compatibility.
+
+1. PRODUCT BEHAVIOR
+
+- Feature defaults to disabled and neutral.
+- Provide an Enable switch and a signed integer preference from -100 to +100, step 1, labeled Dimmer / Neutral / Brighter.
+- Useful presets: -20, -10, 0, +10, +20. Present these as preference weights, not percentages.
+- Keep technical terms such as nits, Binder, mapper, and gamma in an expandable diagnostics view.
+- Suggested help text: "Prefer a dimmer or brighter automatic brightness curve. Android still adjusts brightness as lighting changes. The effect depends on your phone."
+- Apply a change once, through an Apply action or a debounced slider-release action. Dragging the control must not repeatedly write system configurations.
+- Include Restore original, Check status, and a separate explicit action to adopt Android's current curve as a new baseline.
+- Neutral and Disable mean release Vox's adjustment using the verified restoration path, not keep forcing a copied curve at gain 1.
+- Support linked preference weights for internal displays and optional per-screen values. Each screen must retain its own curve and snapshot even when the weight is linked.
+- An inactive foldable panel is not an error. Distinguish "configuration stored; live verification pending" from verified operation.
+- Surface native dimming limits when they restrict the requested adjustment.
+- If Android replaces the curve, show a plain status such as "Android updated the brightness curve." Preserve that newer state unless the user explicitly reapplies or adopts it.
+
+2. NATIVE BACKEND AND COMPATIBILITY
+
+Preferred implementation: install a modified BrightnessConfiguration through Android's own display service. Read the effective lux-to-nits curve, apply a gain to its nits values, preserve its other settings, submit it, and let the existing Android engine continue using its sensors, transitions, manual adjustments, and brightness limits.
+
+Relevant runtime interfaces include:
+
+    android.hardware.display.IDisplayManager
+    getBrightnessConfigurationForDisplay(String uniqueDisplayId, int userId)
+    setBrightnessConfigurationForDisplay(BrightnessConfiguration c,
+        String uniqueDisplayId, int userId, String packageName)
+    getBrightnessConfigurationForUser(int userId)
+    getMinimumBrightnessCurve()
+
+These are privileged/hidden interfaces, not a normal app SDK contract. Invoke them from the finite privileged helper, not the ordinary Vox UID. Verify actual root identity and call outcomes. Reuse Vox's current root infrastructure where possible.
+
+Resolve the installed platform's own IDisplayManager interface and Stub.asInterface at runtime. Detect exact method signatures and return types. Do not hardcode Binder transaction numbers, ship current AIDL transaction ordering as though all Android versions share it, or use fragile "service call" numbers.
+
+Legacy Android versions may have only user-level brightness configuration APIs and getDisplayIds() rather than getDisplayIds(boolean). Enable a legacy adapter only when its single-internal-display assumptions have been verified. Do not apply one display's calibration globally on a foldable.
+
+The supplied AndroidBrightnessProbe is read-only and intentionally reports effective configuration with UNKNOWN override provenance. Detecting getters/setters or reading a curve does not mean the device is ready for writes. Extend the backend with the full snapshot, metadata, restore, and live-verification gates below.
+
+If a helper entry point is packaged in the installed APK or a DEX JAR for app_process, keep it and its dependencies in the base artifact and preserve the entry point in R8 rules. Use structured input/output, validated arguments, and correct shell quoting through the existing root transport. A host JVM JAR cannot be run directly on Android without DEX packaging.
+
+Each operation must finish and release its resources. Bound input/output sizes, use a parent-enforced timeout, and ensure cancellation cleans up the helper. No persistent root daemon or new polling job. Do not change SELinux, global hidden-API policy, system partitions, kernel backlight files, thermal limits, or stock learning components to make the adapter work.
+
+Capability status should distinguish unavailable root, readable but unverified support, supported native weighting, limited dimming, inactive-panel pending verification, externally changed configuration, and unsupported implementation. Do not advertise broad OEM coverage based on API presence alone. AOSP's SimpleMappingStrategy ignores supplied custom configurations; PhysicalMappingStrategy is promising but still needs actual verification.
+
+3. WEIGHT ENGINE
+
+Use the following initial product policy:
+
+    gain = 2^(weight / 100.0)
+    requestedNits[i] = baselineNits[i] * gain
+    outputNits[i] = max(requestedNits[i], nativeMinimumAtBaselineLux[i])
+
+Examples before native limits:
+
+    weight -100 -> gain 0.5
+    weight  -10 -> gain about 0.933033
+    weight    0 -> gain 1
+    weight  +10 -> gain about 1.071773
+    weight +100 -> gain 2
+
+This is a smooth preference scale. It is not an Android-defined percentage. Keep the factor mapping in one tested policy component so it can be tuned later without changing the storage/ownership logic.
+
+The supplied CurveWeightEngine implements this math with immutable copies and no Android dependencies. Always derive the requested curve from the saved UNWEIGHTED baseline. Applying +20 twice must produce the same result as applying it once. Never use Vox's currently weighted output as the next baseline.
+
+Validate nonempty equal-length arrays; finite nonnegative values; first lux exactly zero; strictly increasing lux; nondecreasing nits; weight range; and finite representable output. Preserve lux coordinates. Reject corrupted data rather than sorting or inventing points.
+
+Neutral must return the exact baseline values without rounding, resampling, or floor clipping. At the Android integration layer, neutral must follow the original override/default restoration semantics; returning identical numeric arrays alone is not a full restore.
+
+For dimming, the backend must determine the actual native minimum curve and evaluate it at the submitted lux coordinates. Detect getMinimumBrightnessCurve at runtime. If unavailable, a specifically tested adapter may read the effective framework resources config_minimumBrightnessCurveLux and config_minimumBrightnessCurveNits, including overlays. Otherwise report that dimming is unavailable; do not invent a zero floor.
+
+Match the native interpolation. AOSP uses Spline.createSpline, which selects monotone cubic interpolation for suitable curves. Linear interpolation is not automatically equivalent. Prefer calling the platform implementation in the helper; any port needs attribution and independent fixtures.
+
+Pass the sampled minimum values into the pure core. Report how many nodes were limited, not a fictional single "effective percentage." Reject a dimming request if a minimum exceeds the captured baseline at a node: do not make a "dimmer" action brighten that node.
+
+The core supports positive weights without known minimum samples; native configuration validation is still authoritative. A native rejection must remain a failure. Node-level clipping satisfies the sampled validation contract; it is not a proof that two independently interpolated curves cannot cross between nodes.
+
+Do not guess a hardware nit ceiling or assume the brightest existing curve point is the display's maximum. Keep the native limits in the normal pipeline. Never force HBM or bypass thermal behavior. Reject numeric overflow instead of producing infinity.
+
+4. PRESERVE CONFIGURATION METADATA
+
+The lux/nits arrays are only part of BrightnessConfiguration. Preserve all supported package/category corrections, color-sample collection settings, short-term model timeout, lower/upper lux multipliers, and other configuration fields present on the detected platform.
+
+A bare new Builder(lux, nits) can discard existing information. Implement a version-aware, lossless capture/reconstruction strategy using available platform getters, serialization, or explicitly supported reflection adapters. Before enabling writes on a build, prove a neutral capture/rebuild round trip preserves the full configuration. Unknown meaningful fields or failed preservation are an unsupported case, not permission to strip them.
+
+Keep the original description in the snapshot. A concise Vox ownership marker in the installed description/package attribution is useful, but it does not replace semantic configuration comparison.
+
+Do not assume a raw Parcel blob is a portable backup across OS upgrades. Use a versioned representation of the complete supported configuration and the build/adapter identity. A same-build opaque backup may supplement it.
+
+5. SNAPSHOTS, OWNERSHIP, AND RESTORE
+
+Before the first write, durably record a snapshot keyed by physical display unique ID and Android user serial. Use the current user ID for Binder calls. Root UID 0 does not imply the intended Android user is 0.
+
+Record at least:
+
+    schemaVersion, adapterVersion, appInstallationId
+    userId, userSerial, physicalDisplayUniqueId
+    buildFingerprint, captureTime
+    originalOverrideProvenance
+    originalCompleteConfiguration
+    unweightedBaseline, baselineIntegrityFingerprint
+    requestedWeight
+    lastInstalledCompleteConfigurationFingerprint
+    ownershipMarker, transactionId, transactionPhase
+    verificationEvidence
+
+Persist only required data in app-private storage. Keep diagnostics bounded. Do not retain unlimited light-sensor history or dump unrelated display-store contents into app logs.
+
+An effective configuration getter falls back to global/default configuration. Non-null or equal-to-default does NOT establish whether an explicit per-display override existed. Track provenance as PER_DISPLAY_OVERRIDE, GLOBAL_FALLBACK, DEFAULT, or UNKNOWN.
+
+On a tested AOSP adapter, a read-only XML/ABX-aware inspection of /data/system/display-manager-state.xml can establish stored override provenance. Parse only relevant entries, handle asynchronous storage consistency, and cross-check the effective Binder read. Never write, replace, chmod, or restore this whole system file.
+
+Restoration:
+
+- Original explicit per-display override: restore its complete captured configuration.
+- Original default: remove only Vox's owned override and verify the controller resumes the expected behavior.
+- Global fallback: implement and test this separately. A per-display setter(null) can make the live mapper choose its factory default while a later getter returns the global fallback. Getter equality alone is insufficient. Use a verified supported reload/restoration route, or leave that case read-only.
+- Unknown provenance: do not enable mutations until a reliable restore strategy is available. Do not claim that reinstalling the effective curve restores original default-following semantics.
+
+Serialize writes for each display/user. Just before a write or restore, compare current state against the expected original/last Vox state. If another component changed it, stop automatic mutation and show the changed status. A marker alone is insufficient: compare the complete semantic configuration and relevant stored ownership/provenance.
+
+The system setter has no atomic compare-and-swap. Recheck immediately before writing, verify afterward, and document the remaining race. Do not restore stale snapshots over newer Android learning or another app's change.
+
+For multiple displays, snapshot all targets first, write sequentially, and record each result. On partial failure, roll back only displays still matching that transaction's Vox-owned output. If ownership is no longer clear, leave the newer state and report the partial result.
+
+Write a durable transaction journal before mutation. If the helper/app dies after a setter call, the next operation must reconcile current state with the prepared candidate and original snapshot; do not blindly repeat or reset the operation.
+
+Repeated application of an already installed identical weight/configuration should be a no-op. This also avoids unnecessarily clearing short-term user adjustments.
+
+Disable stops future Vox management. If Android has already replaced Vox's curve, leave the newer configuration alone rather than reinstalling an obsolete baseline.
+
+System configuration may outlive app uninstall. Provide a working restore path and concise help to restore before uninstalling. Do not promise the uninstalled app can run cleanup afterward.
+
+6. KEEP NATIVE ADAPTATION ENABLED
+
+This backend changes the curve Android uses; it does not inject a permanent independent weight after every future learned calculation.
+
+Applying a changed configuration can reset the short-term manual brightness anchor. Apply sparingly. Never disable Device Health Services, erase learning data, alter learning timeouts, continually force screen_auto_brightness_adj, or repeatedly reinstall a curve in response to normal brightness changes.
+
+Native learning or another privileged component may later replace the configuration. Detect this on the next existing Vox operation, app open, user-requested status check, or existing opted-in boot event. Do not add a new watcher, sensor listener, polling worker, or screen-on write loop.
+
+Default policy: respect the newer Android curve and mark the prior Vox application as no longer current. Let the user explicitly adopt that current curve as a new unweighted baseline and apply the chosen preference once. Preserve the old snapshot for conflict/recovery purposes. Do not automatically multiply an unknown replacement curve because it might already include effects learned while Vox's previous preference was active.
+
+An optional existing Vox automation action can explicitly request one application or restoration. It must use the same ownership checks, journal, and idempotence rules. A timer that continually reasserts the curve is not an acceptable hidden fallback.
+
+After an OS/build/adapter change, re-probe support before writing. Do not blindly replay an old serialized configuration or old physical-display assumptions.
+
+7. FOLDABLES AND USER IDENTITY
+
+Discover internal displays and use stable physical unique IDs. Logical display 0 is not permanently the cover or inner panel. Re-probe the mapping when an operation runs, especially after a fold transition.
+
+Do not read the default-display configuration once and copy it to every panel. Each panel gets its own original, constraints, transformed curve, ownership record, and verification.
+
+Do not use an all-user or all-display setter when a per-display setter is available. A legacy user-level backend must explicitly verify a supported single-panel case.
+
+Do not treat NaN brightness on a powered-off panel as evidence of failure. A stored configuration for an inactive panel requires live validation when that panel is subsequently active.
+
+8. APP ARCHITECTURE AND HELPER CONTRACT
+
+Adapt names to the repository rather than creating a parallel framework. Suggested responsibilities:
+
+- CurveWeightEngine: pure deterministic math, already supplied.
+- NativeBrightnessBackend: capability probing, full snapshots, native minimum sampling, apply/readback/restore.
+- RootBrightnessTransport: finite root command execution, packaging, timeout, cancellation, structured results.
+- BrightnessPreferenceRepository: weights, snapshots, ownership, transactions, integrity.
+- BrightnessPreferenceCoordinator: serializes operations and handles conflicts/multi-panel results.
+- Settings UI and optional automation action: use the coordinator, not direct shell writes.
+
+Use a versioned protocol. Typical operations are PROBE, SNAPSHOT, APPLY, VERIFY, RESTORE. Requests carry explicit user/display identity and expected configuration fingerprints. Responses must distinguish READABLE, STORED, ACTIVE_VERIFIED, INACTIVE_PENDING, REJECTED, CHANGED_EXTERNALLY, UNSUPPORTED, ROOT_DENIED, TIMEOUT, and ERROR.
+
+Do not accept success merely because su exited zero or an API call returned. Return actual evidence. Avoid claiming ACTIVE_VERIFIED from the starter's read-only probe: it deliberately has no such implementation.
+
+There is no need to add a new root library if Vox already has one. If a library is needed, prefer a maintained FOSS option and keep the process finite. The normal Vox app should not need a permanently granted privileged display permission just to use the helper architecture.
+
+9. DEVICE EVIDENCE ALREADY COLLECTED
+
+User's first target is a rooted Pixel 11 Pro Fold on Android 17 with KernelSU. The supplied log establishes:
+
+    active logical display at capture: 0
+    mAppliedAutoBrightness=true
+    mUseAutoBrightness=true
+    mState=AUTO_BRIGHTNESS_ENABLED
+    current mapper: PhysicalMappingStrategy, default mode
+    mMaxGamma=1.0499878
+    mAutoBrightnessAdjustment=0.99
+    mUserLux=-1.0
+    mUserBrightness=NaN
+    mAmbientLux about 40.95
+    mScreenAutoBrightness=0.03406375
+
+The other logical display was off. Both had PhysicalMappingStrategy. The user tried screen_auto_brightness_adj up to 0.99 with no visible improvement; values over 1 were rejected.
+
+Conclusions: the gamma-bias setting reached the active mapper; no short-term manual anchor was present at capture; this is not proof the new native-curve feature works. The small max-gamma range motivates changing the curve directly. The internal brightness float is not a slider percentage. Do not reuse 0.99 or modify that setting as the implementation.
+
+10. IMPLEMENTATION ORDER
+
+1. Inspect repo and identify the existing integration points. Keep the proposed scope focused.
+2. Integrate the pure math and host tests, translating to Kotlin only if repository conventions justify it.
+3. Integrate the read-only probe and establish runtime capability, minimum-curve access, full metadata capture, original provenance, and restore feasibility.
+4. Implement persisted state/journal and native apply/verify/restore with failure handling.
+5. Add the user-facing control and existing-automation action integration.
+6. Build using the repository's supported toolchain; run focused tests.
+7. If an authorized connected test device is available, run read-only checks and the documented device validation. Keep the new feature disabled until intentionally applied.
+8. Report what was implemented, what ran, what remains device-unverified, and concrete blockers. Do not stop at a plan, fabricated backend, or permanently disabled placeholder when the verified native path can be implemented.
+
+11. ACCEPTANCE TESTS
+
+Host tests:
+- Neutral preserves exact baseline float values and never compounds.
+- Known dimmer/brighter vectors, minimum-limited nodes, missing constraints, overflow, malformed arrays, defensive copies, monotonicity across lux and weight.
+- Same weight twice is a no-op at the coordinator level.
+- Snapshot/metadata round trip, original null/default provenance, semantic fingerprint stability, corrupted snapshot rejection.
+- Failure after preparation/before write/after write/before verification; ownership conflicts; partial multi-display rollback; helper timeout/cancellation.
+- Runtime API-shape mismatch, absent service, root denial, inactive display, unknown provenance, unavailable minimum curve, and rejected configuration produce truthful statuses.
+
+Device validation:
+- Confirm native configuration readback AND live mapper acceptance.
+- Confirm brighter/dimmer preference has the expected direction in comparable lighting, without requiring an exact percentage.
+- Change ambient light and confirm Android continues adjusting after the helper exits.
+- Confirm manual adjustment still works and no repeated curve writes erase it.
+- Test both foldable panels and fold/unfold transitions.
+- Test Disable and Neutral restore, including full configuration metadata and original override semantics.
+- Test native minimum-limited dimming without defeating the system's rejection behavior.
+- Test app exit and reboot separately. Report actual retention, not a universal promise.
+- Simulate an external native curve change using a controlled fixture/helper in testing; confirm Vox respects the newer owner and does not compound it.
+- Verify the feature adds no ongoing process, light listener, wake lock, foreground service, or polling loop.
+
+DELIVERABLES FROM THE IMPLEMENTING AGENT
+
+Working repository changes; focused test results; debug build if normal for this repo; concise feature documentation; a small compatibility/diagnostic report; and an honest list of device tests not yet run. Preserve existing application behavior and identify any unavoidable limitation of keeping native learning enabled without a continuing hook.
+
+PRIMARY SOURCE READING
+
+These links are implementation references, not a claim that every OEM matches AOSP. Check the source appropriate to the actual target build.
+
+Display service persistence, getters/setters, validation, restore behavior:
+https://android.googlesource.com/platform/frameworks/base/+/master/services/core/java/com/android/server/display/DisplayManagerService.java
+
+Current Binder interface and version-sensitive signatures:
+https://android.googlesource.com/platform/frameworks/base/+/master/core/java/android/hardware/display/IDisplayManager.aidl
+
+DisplayManager wrapper and effective/default getter semantics:
+https://android.googlesource.com/platform/frameworks/base/+/master/core/java/android/hardware/display/DisplayManager.java
+
+Brightness configuration curve validation, metadata, and serialization:
+https://android.googlesource.com/platform/frameworks/base/+/master/core/java/android/hardware/display/BrightnessConfiguration.java
+
+Physical/simple mapper behavior and gamma adjustment:
+https://android.googlesource.com/platform/frameworks/base/+/master/services/core/java/com/android/server/display/BrightnessMappingStrategy.java
+
+Automatic brightness configuration, short-term model, and normal limits:
+https://android.googlesource.com/platform/frameworks/base/+/master/services/core/java/com/android/server/display/AutomaticBrightnessController.java
+
+Persistent state schema and per-display/user provenance:
+https://android.googlesource.com/platform/frameworks/base/+/master/services/core/java/com/android/server/display/PersistentDataStore.java
+
+Native spline interpolation:
+https://android.googlesource.com/platform/frameworks/base/+/master/core/java/android/util/Spline.java
+
+Example of packaging/running Android Java code with app_process:
+https://github.com/Genymobile/scrcpy/blob/master/doc/develop.md

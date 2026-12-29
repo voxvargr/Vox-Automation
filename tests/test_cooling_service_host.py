@@ -12,6 +12,7 @@ TEMP = tempfile.TemporaryDirectory(prefix="vox-cooling-host-")
 atexit.register(TEMP.cleanup)
 base = Path(TEMP.name)
 fixtures={
+'dev/voxvargr/automation/OngoingNotification.java':'''package dev.voxvargr.automation; import android.app.Service; final class OngoingNotification { static void start(Service service,String text){} static void update(Service service,String text){} static void stop(Service service){} }''',
 'android/content/Context.java':'''package android.content; public class Context { public static final int RECEIVER_NOT_EXPORTED=4; public BroadcastReceiver receiver; public IntentFilter filter; public final ContentResolver resolver=new ContentResolver(); public ContentResolver getContentResolver(){return resolver;} public <T> T getSystemService(Class<T> c){return null;} public String getString(int id){return "";} public Intent registerReceiver(BroadcastReceiver r,IntentFilter f){receiver=r;filter=f;return null;} public Intent registerReceiver(BroadcastReceiver r,IntentFilter f,int flags){return registerReceiver(r,f);} public void unregisterReceiver(BroadcastReceiver r){receiver=null;} }''',
 'android/content/ContentResolver.java':'''package android.content;
 import android.database.ContentObserver; import android.net.Uri; import java.util.*;

@@ -12,7 +12,11 @@ reception have independent switches. Manual Taildrop sending is available with b
 switches Off. New networking features require Android 8 or later; existing unrelated
 Vox features retain the application's Android 6 minimum.
 
-## Set up Red Magic to Pixel Fold
+## Pair devices (0.5.4)
+
+Pairing now uses a device picker and approval notification. No invitation needs to
+be copied, and there is no manual completion step. Either role may start pairing.
+Existing approved pairs remain usable after updating.
 
 1. Update both phones using the same signature-compatible APK. Do not uninstall or
    import the other phone's settings. Existing RedMagic hardware settings stay local.
@@ -22,14 +26,24 @@ Vox features retain the application's Android 6 minimum.
    A sign-in URL alone does not mean authorization completed; wait for Connected.
 3. On Red Magic choose notification **Sender**. On Pixel Fold choose **Receiver**.
    Phone model never selects or locks either role.
-4. On Pixel Fold create the one-time pairing invitation. It contains a random
-   256-bit credential and expires after ten minutes. Keep the invitation private.
-5. On Red Magic choose the Pixel's **Vox** node in the notification destination
-   picker. The standalone `pixel-fold` node is a different installation and cannot
-   display Vox notifications. Paste the invitation into **Pair with selected receiver**.
-6. On Pixel Fold choose **Authorize waiting Sender**, check the verified node, and
-   authorize it. On Red Magic choose **Complete pairing after receiver approval**.
-   Pairing is separate from Tailscale enrollment and Taildrop eligibility.
+4. Keep Vox open on the other device during setup, or enable notification
+   forwarding there to keep its connection available. Allow **Device pairing
+   requests** notifications on that device. Opening Vox with a selected role
+   starts a temporary ten-minute setup connection even with forwarding Off.
+5. On either phone tap **Choose Tailscale device and pair**, then select the other
+   phone. All visible tailnet devices appear, with online/offline status. The
+   selected device must run this Vox version with the opposite role. The
+   standalone `pixel-fold` node is a separate installation from `vox-pixel-fold`;
+   selecting a standalone node cannot deliver an approval notification to Vox.
+   Unavailable, older, and wrong-role targets produce an explanation.
+6. On the selected phone tap the **Vox device pairing request** notification,
+   check the verified Tailscale name, StableID, and roles, then tap **Approve**.
+   The requesting phone finishes automatically and shows **Paired with…**.
+   If alerts are blocked, open Vox and tap **Review device pairing request**.
+   Requests expire after ten minutes; **Reject** declines the request and
+   **Cancel waiting pairing request** stops the requester's local attempt.
+   Pairing is separate from Tailscale enrollment and Taildrop eligibility, and
+   does not automatically enable forwarding or broaden source-app rules.
 7. On Red Magic explicitly select source apps and configure an enabled default rule
    or app-specific rules. Set allowed days and hours; equal start/end means all day.
    **All day, every day** is an explicit choice, not an automatically enabled rule.
@@ -37,14 +51,28 @@ Vox features retain the application's Android 6 minimum.
 8. Grant notification-listener access on the Sender. Grant notification-posting
    permission/channels on the Receiver. Receiver-only operation does not need
    notification-listener access. Enable notification forwarding on both phones.
-9. Run the synthetic connection test, then post a nonsensitive notification from a
-   selected app during an allowed window. Confirm both durable receipt and Android
-   posting status. Check another Wi-Fi network and cellular separately.
+9. On Sender tap **Send test notification**. Vox confirms the exact event's
+   durable receipt and makes one status-only query for Android posting or a
+   blocking reason. Posting pending/unconfirmed is separate from saved, and
+   Android posting does not prove the alert was seen or heard. On Receiver,
+   **Check receiver readiness** inspects local pairing, forwarding and posting
+   permission/channel state; it does not contact the Sender or prove delivery.
+   Then post a nonsensitive notification from a selected app during an allowed
+   window. Check another Wi-Fi network and cellular separately.
 
 Configuration remains editable while Off. Temporary setup uses the same node and
 expires after ten minutes. When no enabled feature, setup session, or active manual
 transfer needs it, the node disconnects while preserving enrollment and settings.
 Do not force-stop Vox if you expect receiving: Android force-stop requires reopening.
+
+Direct approval requests are bound to the socket's WhoIs-authenticated StableID,
+the installation identities, chosen roles, local node identity, and an exact
+request ID. A random 256-bit temporary credential remains in encrypted private
+storage and travels only over that verified tailnet connection. Duplicate
+requests do not create repeated approval prompts. Stale notification actions,
+identity/role changes, expired requests, and unapproved requests cannot complete
+pairing. A previous pairing is replaced only after approval; its unsent events
+are canceled instead of redirected to the new device.
 
 ## Rules, capture, and delivery
 

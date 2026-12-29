@@ -1,0 +1,413 @@
+VOX AUTOMATION CALL TRANSCRIPTION - RESEARCH AND PROPOSED PLAN
+2026-10-29 (America/Chicago)
+Current status 2026-11-03: Vox 0.8.0/code 22 implements the default-Off automatic
+call-end flow on top of the manual pipeline: at least five seconds after an
+telephony call ends, finite ordinary persisted Android background jobs
+scan/upload and retrieve pending results with backoff. Independent default-Off
+completion/failure notices and a measured-audio under-five-second filter are
+available. See docs/call-transcripts.md and docs/verification-0.8.0.md for current
+behavior and evidence; physical unattended/Doze/dual-SIM acceptance remains open.
+
+Historical status: first manual milestone implemented in source on 2026-10-29, with the
+bounded recursive SAF discovery, BCR `.oga` compatibility, and terminal failure
+marker/retry corrections in Android 0.5.3. The Windows
+worker, dedicated streamed native protocol, Vox folder/connection UI, manual
+missing-sidecar scan/return path, and separately named GUI companion are present.
+Automatic call-end triggering is NOT implemented. RedMagic physically uploaded
+128 personal BCR recordings and at least 17 results reached verified phone ACK;
+the private call contents were not inspected here. Pixel return, terminal-failure
+round trip, Call Library icon behavior, and local Proton cloud synchronization
+remain unproven. The Windows task is registered and running under the normal user.
+
+IMPLEMENTATION UPDATE - MANUAL MILESTONE
+
+- Vox 0.5.3/code 15 uses a persisted SAF grant for the user-selected
+  Recordings/calls tree. `Check recordings` is an explicit user action. It
+  recursively scans stable supported audio without a same-parent TXT companion,
+  keeps durable encrypted job state, and binds every queued source to its
+  original tree URI plus opaque direct-parent document identity.
+- A bounded native `CallRequest` stream carries authenticated jobs on private
+  tailnet TCP 8766. The phone pins the selected desktop StableID; the worker
+  independently requires Tailscale WhoIs identity and a private bearer token.
+  Ambiguous retries query the deterministic job before uploading again.
+- The worker has a durable SQLite queue, verified private staging, sequential
+  FFmpeg/whisper.cpp processing, optional external sherpa-onnx diarization, and
+  loopback LM Studio summaries. Results remain available until the phone verifies
+  and acknowledges both sidecars. Processing receives at most three durable
+  attempts; terminal no-result jobs leave the queue and do not retry result backup
+  forever. The normal-user Task Scheduler task is registered and running.
+- One worker configuration can allowlist multiple Vox phone StableIDs. Every job
+  is durably owned by its authenticated uploading peer; other allowlisted phones
+  receive not-found for status, result, and ACK. No active-phone setting is used.
+- Vox validates job/source/hash metadata, rechecks the source before publication,
+  writes TXT first and the complete structured JSON marker last, reads both back,
+  then acknowledges. Conflicts fail closed; BCR's existing same-stem JSON is not
+  touched. Interrupted-create recovery is explicit, not automatic overwrite.
+- Terminal status is explicit and bounded. Vox writes/readback-verifies an owned
+  `<stem>.transcript.failed.json` only after revalidating the exact source and
+  parent; changed, unowned, colliding, or edited markers fail closed.
+- The separate `dev.voxvargr.bcrgui` companion reads verified structured sidecars
+  or a bounded TXT fallback, keeps playback available, and seeks from timestamps.
+  Its prior on-device inference path is disabled rather than used for this flow.
+- A public one-speaker JFK fixture exercised the desktop loopback pipeline, and
+  the RedMagic production queue later exercised real `.oga` admission/return.
+  Neither validates speaker separation, private call accuracy, long/noisy calls,
+  Pixel return, terminal-failure UX, or the Proton web/cloud copy.
+
+The USER-REFINED AUTOMATIC FLOW below remains the intended later milestone. Its
+telephony receiver, post-call timing, unattended job ownership, reboot/Doze
+reconciliation, and physical acceptance must not be inferred from the manual UI.
+
+DECISION
+
+This is feasible as three cooperating components:
+1. Vox Automation: discover completed BCR audio, queue transfers through its
+   existing embedded Tailscale node, retrieve and save matching result sidecars.
+2. A small Windows worker: durable job queue, local speech recognition, speaker
+   labeling, local text summary, result storage, and Proton backup staging.
+3. A separate BCR GUI fork: recording library, summary/transcript viewing, playback
+   and timestamp seeking. It does not need to run the speech models itself.
+
+Start with a desktop quality prototype before integrating unattended phone work.
+Use Windows Task Scheduler to launch/restart a hidden worker at user sign-in.
+A large Windows GUI or privileged service is unnecessary for the first version.
+Task Scheduler launches the worker; SQLite and the worker implement the pipeline.
+An optional tray/status UI can follow after reliability is proven.
+
+USER-REFINED AUTOMATIC FLOW (2026-10-29)
+
+1. Android reports a telephony transition from ringing/busy to idle. Persist a
+   scan request and request an initial five-second delay. READ_PHONE_STATE is
+   sufficient for this state signal; no caller number/call-log permission is
+   needed. Confirm all relevant SIMs are idle. A missed/rejected call can trigger
+   a harmless scan too; this is not an answered-call detector or a VoIP contract.
+2. Scan the selected Recordings/calls folder for ALL audio lacking a completed
+   text companion, including older unmatched recordings. Skip jobs already queued
+   or accepted by the desktop. Existing user transcripts are preserved. If a
+   result is already cached on the PC, retrieve it rather than re-transcribe.
+3. Five seconds is a first grace period, not proof BCR has finished. Defer active
+   recordings, check source stability, and retry bounded follow-up scans (initial
+   candidate: 5, 15 and 30 seconds after idle), then normal reconciliation. A
+   durable scheduler can run later than the requested delay. Do not rely on a
+   delayed Handler attached only to a returned BroadcastReceiver.
+4. Stream eligible sources through Vox's embedded Tailscale node to the paired
+   desktop. Verified, durable desktop admission creates the worker's queue event;
+   incomplete transfers never trigger inference. A folder watcher may be an
+   optional manual-import convenience, not the sole processing/receipt authority.
+5. Stage the received original in Proton's local backup folder. Run local ASR,
+   speaker labeling and JIT text summarization. Write complete TXT/JSON sidecars,
+   add those to the backup, and make them available to the originating phone.
+   Returning a transcript does not wait for Proton cloud synchronization.
+6. Return a typed, versioned result bound to job ID, phone/source identity and
+   source hash. Vox authenticates the paired desktop and uses its own saved
+   source-folder/document association to write the exact-stem companions. It does
+   not route by the .txt extension alone or accept a PC-supplied arbitrary path.
+   Acknowledge only verified saving; BCR GUI then reads the companions with audio.
+
+VERIFIED LOCAL CONTEXT
+
+- PC: Ryzen 7 5800X3D (8 cores/16 threads), approximately 63.9 GiB RAM,
+  Radeon RX 7900 XT, Windows 11 build 26200. No speech benchmark was run.
+- LM Studio is installed; its server reports port 1234. No models were loaded.
+  Installed text models are gpt-oss-20b (12.11 GB), qwen3-coder-30b-a3b-instruct
+  (17.46 GB), and qwen3.8-27b (17.74 GB), plus two embedding models.
+  A small dedicated summary model is not already installed.
+- Desktop Tailscale 1.104.1 is running and enrolled. Production phone/worker
+  connectivity, ACLs and file interoperability were not exercised here.
+- F:\Proton Drive\My files exists. The Proton Drive process was not observed
+  running during inventory; its sync/account health has not been established.
+- F:\PhoneTranscripts is an existing Fossify Phone fork, not an empty audio
+  inbox. Preserve its source and untracked OLD REPO reference material.
+- F:\BCR-GUI-Transcripts contains the actual old GUI source and substantial
+  uncommitted transcript work. Its HEAD 25c440b / 1.15.2 matches the granted
+  voxvargr/bcr-gui-transcripts GitHub dev baseline. Valuable local UI changes
+  are not represented by that remote baseline. Preserve them before merging.
+- Existing local GUI work includes transcript lines, timestamps, tap-to-seek,
+  full-text search and quality warnings. Its on-device inference and visible-app
+  scanning are reference implementations, not unattended background acceptance.
+
+RECOMMENDED LOCAL MODELS AND RUNTIMES
+
+Speech recognition: native Windows whisper.cpp with Vulkan. Compare Whisper
+large-v3 (quality baseline) and large-v3-turbo (speed candidate) on the same calls.
+Standard faster-whisper/CTranslate2 GPU binaries require NVIDIA CUDA; they are
+not the initial GPU path for this AMD card. CPU is a fallback. WSL alone does
+not solve CUDA compatibility. ROCm/PyTorch is a later isolated compatibility
+experiment, not a reason to replace the existing graphics driver now.
+
+Speaker labels: first inspect actual recordings for independent uplink/downlink
+channels. Stereo does not prove isolation. If channels are independent, transcribe
+and time-merge them without pretending to identify people. Otherwise start with
+pyannote speaker-diarization-community-1 on CPU and align speaker intervals to
+ASR timestamps. Diarization estimates who spoke when; it cannot reliably untangle
+all overlapping speech. Do not force exactly two speakers or associate Speaker 1
+with the same real person across calls. Permit unknown/overlapping speaker labels.
+
+Community-1 uses CC-BY-4.0 weights and requires accepting Hugging Face conditions
+and downloading through the user's account/token initially. After setup, use
+cached local models and offline inference. Set PYANNOTE_METRICS_ENABLED=0.
+Do not substitute a hosted pyannoteAI service for local processing.
+
+Detailed summary: try Qwen3-4B-Instruct-2507 Q4_K_M (approximately 2.5 GB download,
+Apache-2.0 upstream) through LM Studio JIT loading, with a short idle TTL such as
+300 seconds. This is a candidate, not a measured quality claim. Memory includes
+context/KV cache and runtime buffers as well as weights. Sequential ASR,
+diarization and summarization limits resource contention. Do not unload another
+user's model or change global LM Studio settings silently.
+
+Keep LM Studio access local to the PC. The companion handles the tailnet-facing
+protocol, never exposes the whole LM Studio API to phones. LM Studio itself is
+not FOSS; it is the user's requested runtime. A llama.cpp server is the optional
+FOSS alternative for the text-summary stage.
+
+Do not send raw audio to an ordinary chat model. The speech model produces the
+transcript; the text model summarizes it. The LLM must not rewrite the transcript
+or fabricate inaudible names, amounts, dates or commitments. Long calls need
+timestamped bounded summary chunks followed by a fact-preserving synthesis,
+never silent truncation to the model's context limit. Preserve the entire call,
+including the final minutes. Reconcile ASR chunk boundaries to avoid duplicate
+or missing words; keep one speaker-clustering scope for the recording.
+
+If Whisper quality is insufficient, compare Qwen3-ASR-1.7B in a separate tested
+runtime. No model can be declared the most accurate for these calls from general
+benchmarks. Accuracy and processing time remain actual-recording gates.
+
+ANDROID DISCOVERY AND BACKGROUND WORK
+
+- Configure an ordinary shared BCR recording folder with persisted SAF read/write
+  grants in Vox and separate grants in the GUI. Avoid relying on BCR-private
+  Android/data storage. Root remains BCR's concern, not a transfer requirement.
+  User confirmed the location is shared internal storage > Recordings > calls,
+  alongside the standard Download, Documents and Alarms folders. A typical path
+  is /storage/emulated/0/Recordings/calls; exact casing, storage user and document
+  URI must come from the phone's folder picker rather than a hardcoded path.
+- Default new feature Off. User chooses folder and paired desktop and whether to
+  allow mobile data. The user's refined scope includes all recordings in that
+  folder missing transcripts, including older ones. Show the backlog count and
+  process it through the durable queue; recordings with companions stay local.
+- BCR has no supported automatic recording-completed broadcast. A call-end signal
+  is the primary scan trigger: ACTION_PHONE_STATE_CHANGED is available to a
+  permission-granted receiver under Android's manifest-broadcast exception.
+  A live TelephonyCallback is an additional opportunity while an existing runtime
+  is active. Track relevant subscriptions and persist scan admission promptly.
+  BCR finalization can occur later. A notification listener is an optional tested
+  nudge, not the authority for finalization. No call-log permission is required.
+- Scan ALL unseen eligible audio, not only the newest item. Debounce stable size
+  and metadata observations; open/decode and verify a complete stable staged copy
+  before admission. Defer while a call is known active and allow a post-call
+  cooldown. Stability and successful decoding alone do not prove recording has
+  ended. Continue reconciling admitted sources: later size/hash changes mark old
+  results stale and create a new source version. Source changes during admission
+  invalidate that attempt. Exclude sidecars, temporary files, zero-length/
+  incomplete recordings and worker-generated files.
+- SAF folder notifications/FileObserver behavior is provider-specific. Use hints
+  where available plus durable reconciliation on app opening, unlock/boot,
+  reconnect and deferrable periodic background work. Avoid a tight folder poll.
+- Use a separate automatic JobScheduler/WorkManager path with network constraints
+  and resumable stages. Vox's existing Android 14+ UIDT flow is for a visible
+  user's Send/Retry action; do not relabel unattended uploads as user-initiated.
+- Promise eventual transfer, not an exact post-call deadline. Doze, force-stop,
+  OEM restrictions, PC sleep and either device being offline can delay it.
+  Show queued/error states and offer a manual Scan/Retry action.
+- Share the existing native node and aggregate ongoing notification when runtime
+  ownership actually needs them. Preserve forwarding, manual Taildrop, file
+  receiving switches, notification ownership and unrelated automation settings.
+
+TRANSPORT CHOICE
+
+Use ordinary Taildrop initially for a manual nonsensitive transfer smoke test.
+It reuses existing functionality but is a file transport, not a processing queue.
+Current generic Vox incoming export adds '(Vox ...)' to filenames and cannot
+produce the required exact matching transcript stem. Taildrop also has own-user,
+untagged-device restrictions. Do not weaken its existing safe export rules.
+
+For production, prefer a dedicated paired transcription-job protocol carried by
+the same embedded tsnet node. Extend the native bridge with bounded streamed
+upload/download APIs; its existing notification request API has a 64 KiB cap and
+cannot carry call audio or arbitrary long transcripts. This native work requires
+native tests and AAR verification as well as Android validation.
+
+The PC worker binds only the intended Tailscale interface/address, authenticates
+the actual peer through Tailscale identity plus an application pairing credential,
+and rejects other callers. Pin the chosen desktop stable identity on Android.
+Allow multiple explicit phone StableIDs at once, but bind each admitted job and
+every later status/download/ACK to the original uploading StableID. Never route by
+the currently active phone, filename, request body, or model output. The same
+desktop connection can be imported on each allowlisted phone without switching
+desktop processing or backup settings.
+Pairing is independent of notification pairing. Do not trust a filename, HTTP
+header, model output, or model-selected target as the peer identity. No public
+listener, Funnel, router forwarding or LM Studio exposure is needed.
+
+Prefer phone-initiated upload, status polling and result retrieval. The desktop
+returns the result when the phone next connects, which avoids requiring a desktop
+packet to wake a sleeping/force-stopped app. This fulfills result delivery through
+Tailscale without relying on a second always-on receiving path.
+
+DURABLE JOB AND FILE CONTRACT
+
+- Job identity binds the phone installation, source recording and audio SHA-256.
+  Scope duplicate content by source identity so two intentional recordings are
+  not silently merged. Original display name is preserved as data, not a path.
+- Missing same-stem TXT discovers work; queue state prevents repeated scans from
+  resending a job while its transcript is still being made. Typed result metadata
+  binds completed output back to the original source and chosen phone folder.
+- Stream uploads to private partial staging with size/time/space limits. Verify
+  audio length/hash, durably commit and then ACK. An ambiguous retry queries the
+  same job ID; it never blindly creates another processing job.
+- Separate states: discovered, waiting for finalization, staged, uploading,
+  desktop accepted, transcribing, diarizing, summarizing, result ready,
+  phone saved, backup staged locally, cloud sync verified/unknown.
+- PC processing survives restarts through a local SQLite queue and stage outputs.
+  One inference job initially; bounded retries/backoff; cancel and manual recovery.
+- Retain result until Android acknowledges verified saving. Keep the original
+  audio on phone and desktop. Do not delete recordings automatically.
+- Phone stores the original document/folder association. Desktop never supplies
+  an arbitrary Android path. Hash/source mismatch or a sidecar conflict stops
+  automatic replacement and offers explicit recovery. A provider rename is not
+  always atomic; journal sidecar writes and publish a complete marker/validated
+  JSON only after final content is readable. Do not mark partial writes saved.
+- Never overwrite BCR's existing same-stem .json metadata.
+
+For recording 'example.m4a', generate:
+  example.txt                 readable requested output
+  example.transcript.json     structured timestamps and source/model provenance
+
+TXT format:
+example.m4a
+
+Detailed call summary
+[Topics, important facts, decisions, commitments, dates/amounts, next steps,
+unresolved questions and explicit uncertainty.]
+
+Full transcript
+[00:00:03] Speaker 1: "..."
+[00:00:08] Speaker 2: "..."
+
+JSON contains schema version, source hash, display name, duration, language,
+model/runtime versions, segment timestamps/text/speaker IDs and quality warnings.
+Do not invent calibrated confidence scores from arbitrary token probabilities.
+Store source details privately; keep recordings, outputs, credentials and live
+queues out of source Git and routine diagnostic logs.
+
+BCR GUI COMPANION
+
+Preserve/snapshot dirty local changes before upgrading. Use a separately named
+package, proposed dev.voxvargr.bcrgui ('Vox Call Library'), for side-by-side tests.
+Do not uninstall the old app or change Vox Automation's package/signing identity.
+An in-place GUI update requires checking the installed signing identity first.
+
+Bring in current upstream security fixes before shipping. The old local 1.15.2
+source contains the path documented in GHSA-jq38-cm25-hgrj; upstream 1.16.0 includes
+the fix (patched since 1.16.0-rc2). This is a static source finding, not a tested
+exploit against a phone. The framework upgrade is substantial; stage it while
+preserving reusable transcript UI/playback work.
+
+Replace on-device model admission with sidecar ingestion. Display summary above
+the scrollable transcript while audio controls stay usable. Reuse timestamp
+seeking and transcript search. Read TXT only when structured JSON is absent;
+present-but-invalid structured data must fail closed rather than show stale TXT.
+Validate JSON sizes/schema/source association when present. Escape all text;
+never render recordings, summaries or model output as trusted HTML. Ignore result
+sidecars in the audio list and refresh after results arrive/resume/manual reload.
+Define share/delete actions explicitly; deleting a recording should not silently
+delete an unrelated or user-edited document. Preserve GPLv3 notices/source duties.
+
+DESKTOP DATA AND PROTON BACKUP
+
+Use a NEW dedicated worker source/runtime directory, not either existing phone
+source tree. Suggested data location: F:\VoxCallData with inbox, work, archive,
+results, logs and private queue/config. Final locations remain configurable.
+Use a pinned Python 3.11/3.12 environment compatible with chosen speech packages;
+do not assume this machine's Python 3.14 has all required prebuilt wheels.
+
+Keep the working queue and temporary PCM outside Proton's sync folder. After
+durable desktop receipt, stage the original audio in the selected Proton backup
+folder even if transcription later fails. Add TXT + transcript JSON when ready;
+track audio and result backup states separately. Use a per-call folder/job ID to
+handle duplicate filenames and Windows-invalid names; preserve original recording
+name in metadata and TXT. Verify copy hashes and retain local originals. Never
+mirror deletions from phone. A superseded source version must not overwrite an
+earlier backup silently.
+
+Use the official Proton Drive desktop client for cloud sync. No brittle third-
+party login/token automation is needed. 'Copied into local Proton folder' means
+backup staged, not confirmed cloud backup. Verify the client is running/signed
+in and initially confirm files in the web app; ongoing cloud proof needs a
+supported observable mechanism. Do not gate returning transcripts on cloud sync.
+
+PROPOSED MILESTONES AND ACCEPTANCE
+
+1. Desktop quality proof:
+   Inspect codec/channels/sample rate on selected test calls; compare large-v3
+   and turbo, diarization and small-model summary. Include short/long calls,
+   noise/Bluetooth, overlap, hold music, names and numbers. Check start/middle/end
+   against audio, transcript omissions, speaker switches, summary factuality,
+   runtime and peak memory. No speed/accuracy promise before this step passes.
+2. One-call round trip:
+   Manual nonsensitive upload/result through Tailscale, matching source hash and
+   exact-stem sidecars; one GUI record shows summary/transcript with playback.
+   Validate returned results from the selected desktop only.
+3. Reliable unattended pipeline:
+   Durable pairing/jobs, finalized-file discovery, constrained background work,
+   resume/reconciliation and offline retry. Test duplicate admission, filename
+   collisions, PC sleep, lost receipts, process death, revoked SAF grants, full
+   disks, corrupt audio and interrupted result writes. No false saved/completed.
+4. Companion and backup completion:
+   Current patched GUI baseline, sidecar refresh/search/seek, plain-text rendering,
+   local backup hashes, actual Proton cloud check, selected-call reprocessing.
+5. Physical acceptance:
+   Actual BCR phone incoming/outgoing calls, Wi-Fi/cellular, screen off/overnight
+   Doze, reboot/unlock, phone/desktop offline recovery, existing VPN coexistence
+   and preserved Vox automations. Emulator/JVM/host tests do not prove these.
+
+CONFIRMED INPUTS AND REMAINING DETAILS
+
+The user confirmed mostly English calls. Default the prototype to English with
+an explicit language override for occasional non-English calls.
+The user confirmed shared internal storage > Recordings > calls as the recording
+folder. Exact folder casing and the persisted SAF grant remain device checks.
+Remaining inputs: BCR phone/build, actual recording codec/channel layout and
+desired cellular-data behavior. Inspect sample metadata before model selection.
+During the original inventory no phone was connected; the observed ADB device
+was an unrelated TV.
+
+PRIMARY SOURCES (checked during this research)
+
+BCR output, stereo and app-integration behavior:
+https://github.com/chenxiaolong/BCR/blob/master/README.md
+GUI source and license:
+https://github.com/nicorac/bcr-gui
+https://github.com/voxvargr/bcr-gui-transcripts
+GUI current security fix:
+https://github.com/nicorac/bcr-gui/security/advisories/GHSA-jq38-cm25-hgrj
+Android SAF and background/UIDT contracts:
+https://developer.android.com/training/data-storage/shared/documents-files
+https://developer.android.com/develop/background-work/background-tasks/persistent/getting-started/define-work
+https://developer.android.com/develop/background-work/background-tasks/uidt
+Android call-state trigger and delayed-work contracts:
+https://developer.android.com/reference/android/telephony/TelephonyManager#ACTION_PHONE_STATE_CHANGED
+https://developer.android.com/reference/android/telephony/TelephonyCallback.CallStateListener
+https://developer.android.com/develop/background-work/background-tasks/broadcasts/broadcast-exceptions
+https://developer.android.com/reference/android/app/job/JobInfo.Builder#setMinimumLatency(long)
+https://developer.android.com/reference/android/content/BroadcastReceiver#onReceive(android.content.Context,android.content.Intent)
+Whisper runtimes/model tradeoffs:
+https://github.com/ggml-org/whisper.cpp
+https://github.com/openai/whisper#available-models-and-languages
+https://opennmt.net/CTranslate2/hardware_support.html
+Local diarization and its conditions:
+https://huggingface.co/pyannote/speaker-diarization-community-1
+https://github.com/pyannote/pyannote-audio
+https://github.com/m-bain/whisperX#limitations-
+Summary candidate/JIT lifecycle:
+https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507
+https://huggingface.co/lmstudio-community/Qwen3-4B-Instruct-2507-GGUF/tree/main
+https://lmstudio.ai/docs/developer/core/headless
+https://lmstudio.ai/docs/developer/core/ttl-and-auto-evict
+Alternative ASR/AMD compatibility for later comparison:
+https://github.com/QwenLM/Qwen3-ASR
+https://rocm.docs.amd.com/en/latest/compatibility/compatibility-matrix.html
+Taildrop and official Proton sync:
+https://tailscale.com/docs/features/taildrop
+https://proton.me/support/proton-drive-windows-sync-folder
+https://proton.me/support/proton-drive-windows-on-demand-sync

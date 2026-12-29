@@ -10,6 +10,7 @@ import java.util.Locale;
 final class AutomationPrefs {
     static final String ENABLED_COOLING = "enabled_cooling";
     static final String ENABLED_CONTEXT = "enabled_context";
+    static final String ENABLED_PLACE_VIBRATE = "enabled_place_vibrate";
     static final String ENABLED_TRUCK = "enabled_truck";
     static final String ENABLED_BOOT_REPAIR = "enabled_boot_repair";
     static final String ENABLED_ANEKO = "enabled_aneko";
@@ -22,6 +23,13 @@ final class AutomationPrefs {
     static final String ENABLED_VPN_PRIVATE_DNS = "enabled_vpn_private_dns";
     static final String ENABLED_DEVICE_WORK_PHONE = "enabled_device_work_phone";
     static final String REDMAGIC_SECTION_EXPANDED = "redmagic_section_expanded";
+    static final String BRIGHTNESS_SECTION_EXPANDED = "brightness_section_expanded";
+    static final String PIXEL_LIGHT_SECTION_EXPANDED = "pixel_light_section_expanded";
+    static final String TAILSCALE_SECTION_EXPANDED = "tailscale_section_expanded";
+    static final String CALL_TRANSCRIPTS_SECTION_EXPANDED =
+            "call_transcripts_section_expanded";
+    static final String PERMISSIONS_SECTION_EXPANDED = "permissions_section_expanded";
+    static final String PLACES_SECTION_EXPANDED = "places_section_expanded";
     static final String WORK_PHONE_SECTION_EXPANDED = "work_phone_section_expanded";
     static final String WORK_FORWARD_DESTINATION = "work_forward_destination";
     static final String WORK_FORWARD_MISSED_CALLS = "work_forward_missed_calls";

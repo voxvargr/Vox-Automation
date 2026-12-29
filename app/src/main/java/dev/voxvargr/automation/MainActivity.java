@@ -29,6 +29,7 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.provider.Settings;
 import android.provider.Telephony;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -55,6 +56,8 @@ import java.util.Set;
 public final class MainActivity extends Activity {
     private static final int REQUEST_PERMISSIONS = 7;
     private static final int REQUEST_IMPORT_SETTINGS = 8;
+    static final int REQUEST_CALL_FOLDER = 9;
+    static final int REQUEST_CALL_CONNECTION = 10;
     private static final long COOLING_BOOST_HOLD_MS = 10_000L;
     private static final long COOLING_BOOST_UI_TICK_MS = 250L;
     private static final int DEFAULT_WORK_RULE_START_MINUTE = 8 * 60;
@@ -82,9 +85,16 @@ public final class MainActivity extends Activity {
     };
 
     private ForwardPanel forwardPanel;
+    private DesktopConnectionPanel desktopPanel;
+    private BrightnessPreferencePanel brightnessPanel;
+    private PlusAiPanel plusAiPanel;
+    private PixelLightPanel pixelLightPanel;
     private final Runnable forwardRefresh = new Runnable() {
         @Override public void run() {
             if (forwardPanel != null) forwardPanel.refresh();
+            if (desktopPanel != null) desktopPanel.refresh();
+            if (plusAiPanel != null) plusAiPanel.refresh();
+            if (pixelLightPanel != null) pixelLightPanel.refresh();
             uiHandler.postDelayed(this, 2000L);
         }
     };
@@ -159,7 +169,12 @@ public final class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        TailscaleUpdateChecker.maybeCheck(this);
+        TranscriptRetirement.apply(this);
         ForwardRuntime.get(this).reconcile();
+        PixelLightRuntime.reconcile(this);
+        PlaceSoundController.reconcile(this);
+        if (brightnessPanel != null) brightnessPanel.onResume();
         refresh();
         uiHandler.removeCallbacks(forwardRefresh);
         uiHandler.post(forwardRefresh);
@@ -187,12 +202,19 @@ public final class MainActivity extends Activity {
     protected void onDestroy() {
         uiHandler.removeCallbacks(forwardRefresh);
         if (forwardPanel != null) forwardPanel.destroy();
+        if (brightnessPanel != null) brightnessPanel.destroy();
+        if (pixelLightPanel != null) pixelLightPanel.close();
+        if (plusAiPanel != null) plusAiPanel.close();
         super.onDestroy();
     }
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == PlusAiPanel.EXPORT) {
+            if (plusAiPanel != null) plusAiPanel.documentResult(resultCode, data);
+            return;
+        }
         if (requestCode != REQUEST_IMPORT_SETTINGS
                 || resultCode != RESULT_OK
                 || data == null
@@ -245,12 +267,49 @@ public final class MainActivity extends Activity {
         toggles.addView(switchRow("Aneko pet", AutomationPrefs.ENABLED_ANEKO, false));
         root.addView(toggles);
 
-        root.addView(redMagicPanel());
-        forwardPanel = new ForwardPanel(this);
-        root.addView(forwardPanel.view());
+        desktopPanel = new DesktopConnectionPanel(this);
+        root.addView(desktopPanel.view());
 
-        LinearLayout actions = panel();
+        brightnessPanel = new BrightnessPreferencePanel(this);
+        root.addView(collapsibleSection(
+                "Adaptive brightness",
+                AutomationPrefs.BRIGHTNESS_SECTION_EXPANDED,
+                brightnessPanel.view(),
+                false
+        ));
+        root.addView(redMagicPanel());
+        pixelLightPanel = new PixelLightPanel(this);
+        root.addView(collapsibleSection("Pixel light controls",
+                AutomationPrefs.PIXEL_LIGHT_SECTION_EXPANDED, pixelLightPanel.view(), false));
+        forwardPanel = new ForwardPanel(this);
+        root.addView(collapsibleSection(
+                "Tailscale connection and file sending",
+                AutomationPrefs.TAILSCALE_SECTION_EXPANDED,
+                forwardPanel.view(),
+                false
+        ));
+        plusAiPanel = new PlusAiPanel(this);
+        root.addView(collapsibleSection(
+                "+plus AI",
+                "plus_ai_section_expanded",
+                plusAiPanel.view(),
+                false
+        ));
+
+        LinearLayout aiChat = new LinearLayout(this);
+        aiChat.setOrientation(LinearLayout.VERTICAL);
+        aiChat.addView(text("Chat with your PC's local models, attach photos and documents, "
+                + "or research a question with source links. Choose your PC in Tailscale desktop above.",
+                13, "#BAC4CC", false));
+        aiChat.addView(button("Open AI Chat", v -> startActivity(new Intent(this, AiChatActivity.class))));
+        root.addView(collapsibleSection("AI Chat", "ai_chat_section_expanded", aiChat, false));
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.VERTICAL);
         actions.addView(button("Grant permissions", v -> requestNeededPermissions()));
+        actions.addView(button("Ongoing notification settings", v -> OngoingNotification.openSettings(this)));
+        actions.addView(text("Turn off Ongoing activity there to hide background status. "
+                + "Keep other notification categories on for incoming alerts.", 12, "#BAC4CC", false));
         actions.addView(button("Battery exemption", v -> requestBatteryExemption()));
         actions.addView(button("Add dashcam widget", v -> requestDashcamWidget()));
         actions.addView(button("Register places", v -> {
@@ -269,11 +328,32 @@ public final class MainActivity extends Activity {
         actions.addView(button("Share app + settings", v -> shareAppAndSettings()));
         actions.addView(button("Import settings", v -> chooseSettingsImport()));
         actions.addView(button("View logs", v -> showLogs()));
-        root.addView(actions);
+        root.addView(collapsibleSection(
+                "Permissions and maintenance",
+                AutomationPrefs.PERMISSIONS_SECTION_EXPANDED,
+                actions,
+                false
+        ));
 
-        LinearLayout placePanel = panel();
-        TextView placeTitle = text("Places", 18, "#F4F7F8", true);
-        placePanel.addView(placeTitle);
+        LinearLayout placePanel = new LinearLayout(this);
+        placePanel.setOrientation(LinearLayout.VERTICAL);
+        placePanel.addView(switchRow("Vibrate at selected places",
+                AutomationPrefs.ENABLED_PLACE_VIBRATE, false));
+        placePanel.addView(text("Choose Vibrate here for any Home, Work or Quiet place. "
+                + "Calls and notifications use vibrate; system sounds are silent. Media and alarms stay unchanged. "
+                + "Saved sound settings return after leaving the last selected place. "
+                + "Quiet places are selected by default. This works independently of the profiles above.",
+                13, "#BAC4CC", false));
+        placePanel.addView(button("Sound control access", v -> {
+            try {
+                startActivity(new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS));
+            } catch (RuntimeException e) {
+                Toast.makeText(this, "Sound control settings are unavailable", Toast.LENGTH_LONG).show();
+            }
+        }));
+        placePanel.addView(text("Allow Vox in Do Not Disturb access if Android blocks sound changes. "
+                + "Precise location and Allow all the time are needed for automatic arrival and departure.",
+                12, "#BAC4CC", false));
         radiusInput = new EditText(this);
         radiusInput.setText("250");
         radiusInput.setSingleLine(true);
@@ -296,15 +376,88 @@ public final class MainActivity extends Activity {
         pickRow.addView(button("Pick home on map", v -> openMapPicker(Place.KIND_HOME)), weight());
         pickRow.addView(button("Pick work on map", v -> openMapPicker(Place.KIND_WORK)), weight());
         placePanel.addView(pickRow);
+        LinearLayout quietRow = new LinearLayout(this);
+        quietRow.setOrientation(LinearLayout.HORIZONTAL);
+        quietRow.addView(button("Add quiet here", v -> addPlaceHere(Place.KIND_QUIET)), weight());
+        quietRow.addView(button("Pick quiet on map", v -> openMapPicker(Place.KIND_QUIET)), weight());
+        placePanel.addView(quietRow);
         placesRoot = new LinearLayout(this);
         placesRoot.setOrientation(LinearLayout.VERTICAL);
         placePanel.addView(placesRoot);
-        root.addView(placePanel);
+        root.addView(collapsibleSection(
+                "Places",
+                AutomationPrefs.PLACES_SECTION_EXPANDED,
+                placePanel,
+                false
+        ));
+        LinearLayout flashPanel = panel();
+        flashPanel.addView(text("Encrypted root backups, selective recovery, module snapshots and embedded Tailscale transfers.", 14, "#b7c5cc", false));
+        flashPanel.addView(button("Open Flash-a-holic", v -> startActivity(new Intent(this, FlashActivity.class))));
+        root.addView(collapsibleSection("Flash-a-holic", "flash_a_holic_section_expanded", flashPanel, false));
+    }
+
+    private LinearLayout collapsibleSection(
+            String title,
+            String preferenceKey,
+            View content,
+            boolean defaultExpanded
+    ) {
+        LinearLayout section = panel();
+        Button header = collapsibleHeaderButton();
+        section.addView(header, matchWrap());
+
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.addView(content, matchWrap());
+        section.addView(body, matchWrap());
+
+        Runnable render = () -> {
+            boolean expanded = AutomationPrefs.get(this)
+                    .getBoolean(preferenceKey, defaultExpanded);
+            header.setText(title + (expanded ? " v" : " >"));
+            header.setContentDescription(title + (expanded ? ", expanded" : ", collapsed"));
+            body.setVisibility(expanded ? View.VISIBLE : View.GONE);
+        };
+        header.setOnClickListener(view -> {
+            boolean expanded = AutomationPrefs.get(this)
+                    .getBoolean(preferenceKey, defaultExpanded);
+            AutomationPrefs.get(this).edit()
+                    .putBoolean(preferenceKey, !expanded)
+                    .apply();
+            render.run();
+        });
+        render.run();
+        return section;
+    }
+
+    private Button collapsibleHeaderButton() {
+        Button header = new Button(this);
+        header.setAllCaps(false);
+        header.setTextColor(color("#F4F7F8"));
+        header.setTextSize(18);
+        header.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        header.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        header.setMinHeight(dp(48));
+        header.setPadding(dp(8), 0, dp(8), 0);
+        TypedValue selectableBackground = new TypedValue();
+        if (getTheme().resolveAttribute(
+                android.R.attr.selectableItemBackground,
+                selectableBackground,
+                true
+        )) {
+            header.setBackgroundResource(selectableBackground.resourceId);
+        } else {
+            header.setBackgroundColor(Color.TRANSPARENT);
+        }
+        if (Build.VERSION.SDK_INT >= 28) {
+            header.setAccessibilityHeading(true);
+        }
+        return header;
     }
 
     private LinearLayout redMagicPanel() {
         LinearLayout panel = panel();
-        redMagicHeaderText = text("", 18, "#F4F7F8", true);
+        redMagicHeaderText = collapsibleHeaderButton();
         redMagicHeaderText.setOnClickListener(v -> {
             if (!RedMagicCoolingStatus.enabled(this)) {
                 return;
@@ -409,6 +562,10 @@ public final class MainActivity extends Activity {
             }
             if (AutomationPrefs.ENABLED_CONTEXT.equals(key)) {
                 reconcilePlaceTracking("quiet profiles changed", false);
+            }
+            if (AutomationPrefs.ENABLED_PLACE_VIBRATE.equals(key)) {
+                engine.applyContextProfiles(this, "place vibrate changed");
+                reconcilePlaceTracking("place vibrate changed", true);
             }
             if (AutomationPrefs.WORK_FORWARD_BATTERY.equals(key)
                     || AutomationPrefs.WORK_FORWARD_RULE_ENABLED.equals(key)) {
@@ -588,6 +745,8 @@ public final class MainActivity extends Activity {
         }
         updateRedMagicSection(cooling, redMagic);
         if (forwardPanel != null) forwardPanel.refresh();
+        if (desktopPanel != null) desktopPanel.refresh();
+        if (plusAiPanel != null) plusAiPanel.refresh();
         refreshPlaces();
     }
 
@@ -683,10 +842,7 @@ public final class MainActivity extends Activity {
     private void reconcilePlaceTracking(String reason, boolean refreshWorkPresence) {
         if (engine.placeTrackingNeeded(this)) {
             engine.registerPlaces(this);
-            if (refreshWorkPresence && AutomationPrefs.get(this).getBoolean(
-                    Forwarding.ENABLED,
-                    false
-            )) {
+            if (refreshWorkPresence) {
                 engine.startWorkLocationRefresh(this, reason);
             }
             return;
@@ -810,6 +966,18 @@ public final class MainActivity extends Activity {
                 refresh();
             }));
             placesRoot.addView(row);
+            Switch vibrate = new Switch(this);
+            vibrate.setText("Vibrate here");
+            vibrate.setContentDescription("Vibrate here at " + place.name);
+            vibrate.setTextColor(color("#F4F7F8"));
+            vibrate.setChecked(place.vibrate);
+            vibrate.setOnCheckedChangeListener((view, checked) -> {
+                PlaceStore.setVibrate(this, place.id, checked);
+                engine.applyContextProfiles(this, "place vibrate selection changed");
+                reconcilePlaceTracking("place vibrate selection changed", true);
+                refresh();
+            });
+            placesRoot.addView(vibrate);
         }
     }
 

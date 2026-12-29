@@ -1,10 +1,22 @@
 package dev.voxvargr.automation;
 
+import android.Manifest;
+import android.accessibilityservice.AccessibilityService;
+import android.app.Notification;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.Context;
 import android.content.ContextWrapper;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.service.notification.StatusBarNotification;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import org.json.JSONObject;
@@ -16,7 +28,11 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import static org.junit.Assert.*;
+import static org.junit.Assume.assumeTrue;
 
 /** Actual Android SQLite/Keystore recovery tests, with no enrollment or tailnet traffic. */
 @RunWith(AndroidJUnit4.class)
@@ -115,5 +131,99 @@ public final class FileTransferStorageTest {
         try (SQLiteDatabase database = database(); Cursor cursor = database.rawQuery("SELECT COUNT(*) FROM transfers", null)) {
             assertTrue(cursor.moveToFirst()); assertEquals(1, cursor.getInt(0));
         }
+    }
+
+    @Test public void receivedNotificationsOpenExactFilesEvenWhenReceiptHashesCollide() throws Exception {
+        assumeTrue("Notification fixtures require an isolated Android emulator",
+                "ranchu".equals(Build.HARDWARE) || "goldfish".equals(Build.HARDWARE));
+        if (Build.VERSION.SDK_INT >= 33) {
+            InstrumentationRegistry.getInstrumentation().getUiAutomation().grantRuntimePermission(
+                    context.getPackageName(), Manifest.permission.POST_NOTIFICATIONS);
+        }
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        assertTrue("Posting must be enabled on the isolated emulator", manager.areNotificationsEnabled());
+        String[] ids = {"Aa", "BB"}; // Different valid IDs deliberately share String.hashCode().
+        PendingIntent[] pending = new PendingIntent[ids.length];
+        try {
+            for (int index = 0; index < ids.length; index++) {
+                String id = ids[index];
+                manager.cancel("taildrop-" + id, 1);
+                assertTrue(new JSONObject(files.nativeEvent("incoming", incoming(id, "receiving").toString())).getBoolean("ok"));
+                try (FileOutputStream output = new FileOutputStream(files.receivedFile(id))) {
+                    output.write(new byte[]{1, 2, 3, 4});
+                    output.getFD().sync();
+                }
+                assertTrue(new JSONObject(files.nativeEvent("incoming", incoming(id, "received").toString())).getBoolean("ok"));
+                Notification notification = awaitReceivedNotification(manager, id);
+                assertEquals("saved", files.find(id).getString("state"));
+                assertTrue((notification.flags & Notification.FLAG_AUTO_CANCEL) != 0);
+                pending[index] = notification.contentIntent;
+                assertNotNull(pending[index]);
+                assertTrue("A notification tap must directly launch an activity", pending[index].isActivity());
+                assertTrue("Another sender must not replace the received file", pending[index].isImmutable());
+            }
+            assertNotEquals("Equal receipt hashes must not retarget the older notification", pending[0], pending[1]);
+            // Send both real framework PendingIntents after the second notice has posted. The
+            // completion callback exposes the sent Intent without hidden APIs or test hooks.
+            for (int index = 0; index < ids.length; index++) {
+                Intent chooser = sendAndCapture(pending[index]);
+                assertEquals(Intent.ACTION_CHOOSER, chooser.getAction());
+                Intent view = Build.VERSION.SDK_INT >= 33
+                        ? chooser.getParcelableExtra(Intent.EXTRA_INTENT, Intent.class)
+                        : chooser.getParcelableExtra(Intent.EXTRA_INTENT);
+                assertNotNull(view);
+                assertEquals(Intent.ACTION_VIEW, view.getAction());
+                Uri expected = files.contentUri(ids[index]);
+                assertEquals(expected, view.getData());
+                assertEquals("text/plain", view.getType());
+                assertReadOnlyGrant(view, expected);
+                assertReadOnlyGrant(chooser, expected);
+                InstrumentationRegistry.getInstrumentation().getUiAutomation()
+                        .performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK);
+            }
+        } finally {
+            for (int index = 0; index < ids.length; index++) {
+                manager.cancel("taildrop-" + ids[index], 1);
+                if (pending[index] != null) pending[index].cancel();
+            }
+            InstrumentationRegistry.getInstrumentation().getUiAutomation()
+                    .performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK);
+        }
+    }
+
+    private static Notification awaitReceivedNotification(NotificationManager manager, String id) {
+        long deadline = SystemClock.elapsedRealtime() + 5000;
+        do {
+            for (StatusBarNotification notice : manager.getActiveNotifications()) {
+                if (notice.getId() == 1 && ("taildrop-" + id).equals(notice.getTag())) {
+                    assertEquals(R.drawable.ic_stat_vox_transfer, notice.getNotification().getSmallIcon().getResId());
+                    return notice.getNotification();
+                }
+            }
+            SystemClock.sleep(50);
+        } while (SystemClock.elapsedRealtime() < deadline);
+        fail("Completed receipt did not post its notification: " + id);
+        return null;
+    }
+
+    private Intent sendAndCapture(PendingIntent pending) throws Exception {
+        CountDownLatch completed = new CountDownLatch(1);
+        AtomicReference<Intent> sent = new AtomicReference<>();
+        pending.send(context, 0, null, (sender, intent, code, data, extras) -> {
+            sent.set(intent);
+            completed.countDown();
+        }, new Handler(Looper.getMainLooper()));
+        assertTrue("Framework did not finish sending the notification tap", completed.await(5, TimeUnit.SECONDS));
+        assertNotNull(sent.get());
+        return sent.get();
+    }
+
+    private static void assertReadOnlyGrant(Intent intent, Uri expected) {
+        assertTrue((intent.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0);
+        assertEquals(0, intent.getFlags() & (Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION));
+        assertNotNull(intent.getClipData());
+        assertEquals(1, intent.getClipData().getItemCount());
+        assertEquals(expected, intent.getClipData().getItemAt(0).getUri());
     }
 }

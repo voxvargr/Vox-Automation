@@ -1,0 +1,7 @@
+<resources>
+    <string name="ai_chat_widget_name">Vox AI Chat</string>
+    <string name="ai_chat_widget_short_name">AI Chat</string>
+    <string name="ai_chat_widget_description">Open your existing Vox AI Chat conversation</string>
+    <string name="ai_chat_widget_open">Open Vox AI Chat</string>
+    <string name="ai_chat_widget_hint">Open chat</string>
+</resources>

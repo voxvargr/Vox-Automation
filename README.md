@@ -2,6 +2,229 @@
 
 Purpose-built Android replacement for the user's remaining MacroDroid automations.
 
+## +plus AI local adapter (0.10.0-alpha2)
+
+The former Call transcripts section is now **+plus AI**. It connects compatible
+apps to installed +PLUS AI text models through authenticated localhost HTTPS.
+Stock Budgie uses its existing Custom (OpenAI-compatible) cleanup provider;
+Budgie does not need a custom APK. Use **Install HTTPS trust with root** to stage
+this installation's public certificate module, reboot, then configure Budgie.
+Vox releases its model lease 30 seconds after the queue empties. The listener
+is optional and starts only when explicitly enabled. This optional integration
+requires Android 14+; other Vox features retain Android 12 support.
+
+See [setup, certificate trust and limits](docs/plus-ai-adapter.md) and
+[local verification and remaining phone tests](docs/verification-plus-ai-2026-12-29.md).
+Old transcript jobs are disabled without deleting saved recordings or results.
+The Windows transcript worker is retired; desktop AI Chat remains separate.
+The current APK is `VoxAutomation-0.10.0-alpha2-debug.apk`.
+
+## Flash-a-holic preview (0.10.0-alpha1)
+
+The bottom of the main screen now opens encrypted root backup and selective
+recovery: split APKs, individual app-data components, portable Vox settings,
+exact original module ZIP discovery, whole unknown private directories,
+root/module/provider recovery snapshots, storage directories,
+daily local jobs, history and multiple embedded Tailscale destinations.
+Imports verify authentication and every payload checksum before restoration.
+Cross-ROM raw data, key-bound identity and system-policy replay remain restricted;
+this preview is not yet comprehensive Swift Backup replacement acceptance.
+See [coverage and remaining work](docs/flash-a-holic.md),
+[portable format / desktop recovery](docs/flash-backup-format-v1.md), and
+[fresh verification](docs/verification-flash-a-holic-2026-12-28.md).
+The locally built APK is `VoxAutomation-0.10.0-alpha1-debug.apk`; the verification
+record identifies its hash, tests and remaining physical-device/remote-copy gates.
+
+## LM Studio reports and model sizes (0.9.11)
+
+AI Chat and call transcripts show short recognized LM Studio errors and warnings,
+with the affected model and useful recovery guidance. Chat model pickers also
+show downloaded sizes. Sizes are not estimates of GPU memory. Confirmed request
+rejections and uncertain runtime outcomes remain distinct; warnings never clear
+an inference reservation. See [verification](docs/verification-0.9.11.md).
+
+## Places map gestures (0.9.10)
+
+The location picker supports smooth pinch-to-zoom in both directions, anchored
+between your fingers. Drag, tap to position the pin, and the +/− controls remain
+available. Zooming does not change the geofence radius in meters.
+See [map verification](docs/verification-0.9.10.md).
+
+## Vibrate at saved places (0.9.9)
+
+Expand **Places**, add a Home, Work or Quiet location, and choose **Vibrate here**
+for the places you want. Enable **Vibrate at selected places** to silence call
+ringtones, notifications and system sounds on arrival while keeping media and
+alarm settings unchanged. The saved sound mode returns after leaving the
+last selected place. The master switch starts Off; existing Home/Work places
+stay unselected, while new Quiet places start selected. This works independently
+of the existing Home/night/work profiles. See [setup and verification](docs/verification-0.9.9.md).
+
+## Shared Tailscale desktop (0.9.8)
+
+Use **Choose Tailscale desktop** near the top of the main screen for both AI Chat
+and call transcripts. Tailscale login is alongside it. With the updated PC helpers
+in private-tailnet mode, neither feature needs a connection file or token.
+Existing chats and queued recordings retain their original desktop ownership.
+See [setup and switching desktops](docs/desktop-connection.md).
+
+The [Windows helper watchdog](desktop-watchdog/README.md) now checks AI Chat only;
+the transcript worker was retired on 2026-12-29. The older release sections below
+describe historical transcript behavior, not the current Android pipeline.
+
+## D&D knowledge chat (0.9.7)
+
+AI Chat now includes one **D&D** category using the shared local book/research
+service. Choose 3.5e, 5e (2014), or revised 5e (2024) in your message; an explicit
+edition change updates the same conversation. Book references use verified
+printed pages, and web research needs your permission for that request.
+See [D&D use and commands](docs/dnd-knowledge.md) and
+[the current app-test readiness record](docs/verification-dnd-chat-2026-11-17.md).
+The library is still being imported and reviewed; a ready APK does not establish
+whole-library coverage or physical-phone/model acceptance.
+
+## Embedded Tailscale update (0.9.6)
+
+The embedded transport moves from Tailscale 1.104.2 to 1.104.7, built with
+Go 1.27.4 and Vox's existing Taildrop adapter. Updating the component still uses
+a separately built Vox APK; the existing release checker remains advisory-only.
+See [update verification and acceptance limits](docs/verification-0.9.6.md).
+
+## App and notification icons (0.9.5)
+
+The launcher uses the approved gold orbital globe. Vox notifications use a
+transparent monochrome globe; file and call-transcript transfers/results add
+small up/down arrows at the lower right. The shared ongoing card shows the
+transfer variant while transfer work owns it, then returns to the plain icon.
+See [icon verification](docs/verification-0.9.4.md) and
+[the artwork preview](design/icon-review-v2/icon-preview.png).
+Version0.9.5 removes the old green shield from the former app-icon resource so
+notification app badges also resolve to the approved artwork. Notification cards
+request the matching monochrome symbol where Android allows that preference.
+See [lock-screen badge verification](docs/verification-0.9.5.md).
+
+## Local AI Chat (0.9.3)
+
+An optional dedicated chat screen uses Vox's existing embedded Tailscale connection
+to a separate PC helper and loopback LM Studio. It supports local model/preset
+selection, camera/gallery photos, documents, optional web research with sources,
+and retrieving a PC run after leaving the phone. The helper respects the shared
+AutoDev inference reservation and never starts or reconfigures LM Studio.
+Version 0.9.1 fixes title-only web results, adds dated US city/state forecasts,
+and preserves completed replies when their live subscription closes.
+Version 0.9.2 adds editable instructions for General, Research, Code and Photo
+Q&A, a local desktop editor for shared defaults, and a home-screen chat widget.
+Version 0.9.3 keeps typing above the keyboard and opens a full-screen conversation
+when you tap the chat preview. Back returns to the settings screen. Blue source
+link rows are hidden; the saved source records and answer text are retained.
+See [AI Chat setup and limits](docs/ai-chat.md) and
+[the PC helper](desktop-chat/README.md). Real-model and physical-phone acceptance
+are separate from mock-server, host and emulator checks.
+
+## Battery audit and status updates (0.8.2)
+
+Unchanged ongoing status no longer reposts the shared notification. Foreground
+promotion, transfer actions, incoming alerts, health recovery, and Pixel ambient
+deadlines retain their behavior. Existing VPN/DNS reconciliation skips root writes
+when a fresh setting read already matches. See [the battery audit](BATTERY_OPTIMIZATION_AUDIT.md)
+for source findings, reproducible diagnostics, tests, and physical measurement limits.
+
+## Received-file notification (0.8.1)
+
+Tap a saved Taildrop file's notification to open Android's **Open with** app
+picker for that file, in either the private inbox or your selected folder.
+See the [Taildrop guide](docs/taildrop.md) and
+[verification](docs/verification-0.8.1.md).
+
+## Pixel light controls and ambient mode (0.7.1)
+
+The app now requires **Android 12 or newer**. A separate optional Pixel lighting
+section adds original rear-ring effects, app/person/text rules, calls, battery/DND
+and optional usage/Gemini indicators through root or Shizuku. Optional ambient
+lighting runs between events with its own appearance and screen settings. Light
+defaults start at 90%; finite alerts fade to 25%, and ambient drops 10 percentage
+points per idle hour to 25%, resetting on unlocked use. Alerts
+take priority and then return to ambient. Pixel hardware
+lighting requires Android 17, discovered firmware animation support, and recorded
+physical acceptance; it starts Off. See [setup and limits](docs/pixel-lights.md)
+and [latest verification](docs/verification-0.7.1.md).
+
+## Notification test feedback (0.5.5)
+
+Sender now offers **Send test notification** and reports the Receiver's durable
+receipt separately from Android posting. Receiver offers **Check receiver
+readiness**, which checks local pairing, forwarding and notification permissions.
+This corrects a sender-only test being shown on Receiver and a successful test
+being described as unfinished pairing. See [verification](docs/verification-0.5.5.md).
+
+## Device pairing (0.5.4)
+
+Choose **Sender** on one device and **Receiver** on the other, tap
+**Choose Tailscale device and pair**, and approve the Vox notification on the
+selected device. Pairing completes automatically. The picker shows all visible
+tailnet devices; the target must run Vox with the opposite role. See the
+[pairing setup and limits](docs/embedded-forwarding.md).
+
+## Automatic call transcripts (0.8.0)
+
+Vox recursively scans a user-selected `Recordings/calls` document tree for audio
+without matching transcript sidecars, streams it through the embedded Tailscale
+node to a paired Windows worker, and retrieves verified `name.txt` plus
+`name.transcript.json` results. Optional **Auto transcribe after calls** waits at
+least five seconds after a phone call ends, uploads stable recordings, and
+retrieves desktop results in finite Android background jobs. It starts Off and
+requires Phone permission plus the existing folder/desktop setup. Independent
+options notify on verified completion or terminal failure/conflict and ignore
+recordings shorter than five seconds. Android may defer jobs. Manual **Check
+recordings** is still available. See [0.8.0 verification](docs/verification-0.8.0.md).
+Version 0.5.2 recognizes BCR's actual `.oga` suffix for Ogg/Opus on both sides
+of the transfer. Scan results separately report recognized audio names, unknown
+or empty sizes, oversized audio, and other/sidecar files.
+
+Version 0.5.3 gives local processing at most three durable attempts. A third
+processing failure, or an immediate integrity failure that cannot be repaired by
+repeating unchanged bytes, becomes terminal so the worker advances to later
+calls. Vox verifies and writes `<stem>.transcript.failed.json` beside that exact
+source; Vox Call Library 1.15.3 shows a small red X for it and a small document
+icon when a TXT or structured transcript is available. A valid transcript icon
+wins if both markers are present.
+
+The local worker uses FFmpeg, whisper.cpp, optional sherpa-onnx speaker
+diarization, and a loopback LM Studio summary model. It maintains a durable queue
+and can stage the original and results in the local Proton Drive sync folder.
+That local copy is not proof the Proton client uploaded it. See the
+[setup, safety boundaries, and remaining gates](docs/call-transcripts.md),
+[desktop worker guide](desktop-worker/README.md), and
+[0.5.0 milestone verification](docs/verification-0.5.0.md), and
+[0.5.1 recursive-scan verification](docs/verification-0.5.1.md), and
+[0.5.2 BCR `.oga` compatibility verification](docs/verification-0.5.2.md), and
+[0.5.3 retry/failure-marker verification](docs/verification-0.5.3.md).
+One worker can allowlist multiple Vox phones simultaneously; each job remains
+bound to its authenticated uploading StableID, so only that sender can retrieve
+and acknowledge its result. No active-phone setting is switched between calls.
+
+The frequently used automation toggles stay visible at the top of the main
+screen. Adaptive brightness, RedMagic controls, Tailscale connection/file
+sending, call transcripts, permissions/maintenance, and places are separate
+collapsible sections whose open/closed state is remembered on each phone.
+
+## Tailscale update advisory (0.4.5)
+
+Vox checks official stable Tailscale releases roughly once per day using a
+non-wakeup alarm and app-resume opportunities. A newer release produces one
+**Component updates** notice; up-to-date/error results stay quiet. It compares
+against the bundled native component and installs nothing. See the
+[checker behavior and limits](docs/tailscale-update-checker.md).
+
+## Shared ongoing notification (0.4.4)
+
+Automation services, the private connection, and outgoing Taildrop transfers now
+share one silent **Vox Automation** status card. Expand it to see active features.
+**Ongoing notification settings** opens Android's controls for this one category;
+turn off **Ongoing activity** there to hide the card while keeping incoming alerts.
+See [notification behavior and limits](docs/ongoing-notification.md) and
+[0.4.4 verification](docs/verification-0.4.4.md).
+
 ## Move this development project to another machine
 
 Read [the complete Codex handoff](VOX_AUTOMATION_CODEX_HANDOFF.txt) and
@@ -10,8 +233,11 @@ build and test tooling, device research, historical verification evidence in
 [`docs/archive/`](docs/archive/README.md), and saved project requirements in
 [`docs/requirements/`](docs/requirements/README.md).
 
-Adaptive brightness remains pending; its complete brief and original optional
-starter download link are preserved in the requirements index. Generated binaries
+Adaptive brightness controls are integrated as a collapsible main-screen section. Read the
+[feature guide](docs/adaptive-brightness.md) and
+[compatibility limits](docs/brightness-compatibility.md) before using native curve
+changes. The original starter source is preserved under
+`extras/adaptive-brightness-starter/`. Generated binaries
 and toolchains,
 private keys and phone-specific runtime data are rebuilt or reconfigured locally;
 the handoff explains the settings export/import and signing consequences.
@@ -25,7 +251,8 @@ VPN slot or requiring the standalone Tailscale app. Existing SMS forwarding is r
 
 Start with the [notification setup and migration guide](docs/embedded-forwarding.md)
 and [Taildrop guide](docs/taildrop.md). Both background switches start Off after upgrade.
-Networking requires Android 8+; unrelated features retain Android 6+ support.
+That historical build supported Android 8+ networking and Android 6+ legacy features;
+the current app requires Android 12 or newer.
 See [0.3.0 verification](docs/verification-0.3.0.md) for the signed artifact, test results,
 and remaining phone/production-tailnet checks.
 
@@ -76,10 +303,14 @@ Private settings exports and local recovery archives are not part of the source.
 - Home/night/work volume and screen timeout profiles.
 - Truck Bluetooth media volume profile.
 - Boot repair for selected accessibility services, animation scales, optional Aneko pet service, and Lawnchair home selection.
-- Multiple saved Home and Work places, configured in-app from the phone's current location.
-- Separate collapsible RedMagic and Work Phone device-role sections.
+- Multiple saved Home, Work and Quiet places, configured from the current location
+  or map, with optional vibrate on arrival and sound restoration on departure.
+- Always-visible everyday automation toggles plus separate collapsible adaptive
+  brightness, RedMagic, Tailscale/files, call transcript, permissions, and places sections.
 - Private, paired notification forwarding from explicitly selected apps.
 - Independent standard Taildrop receiving and manual single/multiple-file sending.
+- Manual BCR recording discovery, paired desktop processing, and exact-stem
+  transcript sidecar return on supported Android 12 or newer phones.
 - A portable app-and-settings share flow for moving saved places and configuration to another phone.
 
 ## Setup

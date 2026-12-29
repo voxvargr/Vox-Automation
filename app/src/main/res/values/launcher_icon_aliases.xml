@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Retain the former application icon ID for cached notification app badges. -->
+    <item name="ic_launcher" type="drawable">@mipmap/ic_launcher</item>
+</resources>

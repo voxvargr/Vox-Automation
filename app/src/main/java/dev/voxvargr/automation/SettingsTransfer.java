@@ -49,7 +49,7 @@ final class SettingsTransfer {
     static final String TRANSFER_DIRECTORY = "transfer";
 
     private static final String FORMAT = "dev.voxvargr.automation.settings";
-    private static final int SCHEMA_VERSION = 4;
+    private static final int SCHEMA_VERSION = 6;
     private static final int BUFFER_SIZE = 64 * 1024;
     private static final int MAX_BACKUP_BYTES = 2 * 1024 * 1024;
     private static final int MAX_PLACES = 100;
@@ -85,6 +85,7 @@ final class SettingsTransfer {
 
     private static final BooleanPreference[] BOOLEAN_PREFERENCES = {
             new BooleanPreference(AutomationPrefs.ENABLED_CONTEXT, true),
+            new BooleanPreference(AutomationPrefs.ENABLED_PLACE_VIBRATE, false),
             new BooleanPreference(AutomationPrefs.ENABLED_TRUCK, true),
             new BooleanPreference(AutomationPrefs.ENABLED_BOOT_REPAIR, true),
             new BooleanPreference(AutomationPrefs.ENABLED_ANEKO, false),
@@ -261,6 +262,8 @@ final class SettingsTransfer {
             editor.putBoolean(ENABLED_DEVICE_WORK_PHONE, false);
             editor.putBoolean(Forwarding.ENABLED, false);
             editor.putBoolean("vox_taildrop_receive", false);
+            editor.putString(PixelLightStore.CONFIG, backup.pixelLights.toString());
+            editor.putBoolean(PixelLightStore.BRIGHTNESS_90_MIGRATED, true);
             JSONObject forwarding = backup.forwarding;
             if (forwarding != null) {
                 editor.putStringSet(Forwarding.PACKAGES,
@@ -290,6 +293,7 @@ final class SettingsTransfer {
 
             unregisterOldPlaceAlerts(appContext, previousPlaces);
             Forwarding.get(appContext).onSettingsChanged("settings imported");
+            PixelLightRuntime.reconcile(appContext);
             return ImportResult.success(backup.places.size());
         } catch (Exception e) {
             return ImportResult.failure("Settings could not be imported: " + safeMessage(e));
@@ -298,6 +302,15 @@ final class SettingsTransfer {
 
     static String providerAuthority(Context context) {
         return context.getPackageName() + ".transfer";
+    }
+
+    // Flash-a-holic uses the same whitelist/schema without copying an extra APK or exporting keys.
+    static File createPortableBackup(Context context, File destination) throws Exception {
+        PackageInfo info = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
+        JSONObject backup = createBackupJson(context, info, info.getLongVersionCode(),
+                FlashArchive.hash(new File(info.applicationInfo.sourceDir)), System.currentTimeMillis());
+        writeUtf8Atomically(destination, backup.toString(2));
+        return destination;
     }
 
     private static JSONObject createBackupJson(Context context, PackageInfo packageInfo,
@@ -362,6 +375,7 @@ final class SettingsTransfer {
                 .put("timezone", preferences.getString(Forwarding.ZONE, ""))
                 .put("appRules", new JSONObject(preferences.getString(Forwarding.APP_RULES, "{}")));
         root.put("notificationForwarding", forwarding);
+        root.put("pixelLights", PixelLightStore.portable(context));
         return root;
     }
 
@@ -380,7 +394,9 @@ final class SettingsTransfer {
         JSONObject portable = requiredObject(root, "preferences");
         LinkedHashMap<String, Boolean> booleans = new LinkedHashMap<>();
         for (BooleanPreference preference : BOOLEAN_PREFERENCES) {
-            if (schemaVersion == 1 && WORK_FORWARD_GOOGLE_MESSAGES_RCS.equals(preference.key)) {
+            if (schemaVersion < 6 && AutomationPrefs.ENABLED_PLACE_VIBRATE.equals(preference.key)) {
+                booleans.put(preference.key, false);
+            } else if (schemaVersion == 1 && WORK_FORWARD_GOOGLE_MESSAGES_RCS.equals(preference.key)) {
                 booleans.put(preference.key, false);
             } else if (schemaVersion < 3
                     && AutomationPrefs.ENABLED_REDMAGIC_BLOCK_BATTERY_DRAIN_REMINDERS
@@ -443,8 +459,13 @@ final class SettingsTransfer {
                 validateScheduleDays(requiredArray(rule, "days"));
             }
         }
+        JSONObject pixelLights = schemaVersion >= 5 ? requiredObject(root, "pixelLights") : PixelLightConfig.defaults();
+        String lightError = PixelLightConfig.validate(pixelLights);
+        if (!lightError.isEmpty()) throw new IllegalArgumentException(lightError);
+        pixelLights = PixelLightConfig.normalize(pixelLights);
+        pixelLights.put("enabled", false).put("pauseUntil", 0L);
         return new ValidatedBackup(booleans, integers, strings,
-                notificationPackages, places, forwarding);
+                notificationPackages, places, forwarding, pixelLights);
     }
 
     private static void validateScheduleDays(JSONArray days) throws JSONException {
@@ -494,7 +515,8 @@ final class SettingsTransfer {
                 throw new IllegalArgumentException("Saved place IDs are duplicated");
             }
             String kind = requiredString(object, "kind", 16);
-            if (!Place.KIND_HOME.equals(kind) && !Place.KIND_WORK.equals(kind)) {
+            if (!Place.KIND_HOME.equals(kind) && !Place.KIND_WORK.equals(kind)
+                    && !Place.KIND_QUIET.equals(kind)) {
                 throw new IllegalArgumentException("Saved place has an invalid kind");
             }
             String name = requiredString(object, "name", 100);
@@ -510,8 +532,10 @@ final class SettingsTransfer {
             String wifiBssid = requiredString(object, "wifiBssid", 64);
             ensureNoControlCharacters("Wi-Fi SSID", wifiSsid);
             ensureNoControlCharacters("Wi-Fi BSSID", wifiBssid);
+            boolean vibrate = object.has("vibrate") ? requiredBoolean(object, "vibrate")
+                    : Place.KIND_QUIET.equals(kind);
             places.add(new Place(id, kind, name, latitude, longitude,
-                    (float) radius, enabled, wifiSsid, wifiBssid));
+                    (float) radius, enabled, wifiSsid, wifiBssid, vibrate));
         }
         return places;
     }
@@ -880,16 +904,18 @@ final class SettingsTransfer {
         final Set<String> notificationPackages;
         final List<Place> places;
         final JSONObject forwarding;
+        final JSONObject pixelLights;
 
         ValidatedBackup(Map<String, Boolean> booleans, Map<String, Integer> integers,
                         Map<String, String> strings, Set<String> notificationPackages,
-                        List<Place> places, JSONObject forwarding) {
+                        List<Place> places, JSONObject forwarding, JSONObject pixelLights) {
             this.booleans = booleans;
             this.integers = integers;
             this.strings = strings;
             this.notificationPackages = notificationPackages;
             this.places = places;
             this.forwarding = forwarding;
+            this.pixelLights = pixelLights;
         }
     }
 

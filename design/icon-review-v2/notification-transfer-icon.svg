@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" color="#FFFFFF" role="img" aria-labelledby="title desc">
+  <title id="title">Vox transfer notification icon</title>
+  <desc id="desc">The complete approved white orbital sphere with small up/down arrows near the lower-right corner; no background or cutout.</desc>
+  <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M19.3,12 C19.3,16.0317 16.0317,19.3 12,19.3 C7.9683,19.3 4.7,16.0317 4.7,12 C4.7,7.9683 7.9683,4.7 12,4.7 C16.0317,4.7 19.3,7.9683 19.3,12 Z"/><path d="M20.8448,9.1261 C21.391,10.807 17.8737,13.4562 12.9889,15.0434 C8.104,16.6306 3.7013,16.5547 3.1552,14.8739 C2.609,13.193 6.1263,10.5438 11.0111,8.9566 C15.896,7.3694 20.2987,7.4453 20.8448,9.1261 Z"/></g><path fill="currentColor" d="M13.25,12 C13.25,12.6904 12.6904,13.25 12,13.25 C11.3096,13.25 10.75,12.6904 10.75,12 C10.75,11.3096 11.3096,10.75 12,10.75 C12.6904,10.75 13.25,11.3096 13.25,12 Z"/><path d="M18.2,22.2 V18.4 M17.2,19.4 L18.2,18.4 L19.2,19.4 M21.2,17.9 V22.2 M20.2,21.2 L21.2,22.2 L22.2,21.2" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

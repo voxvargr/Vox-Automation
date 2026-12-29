@@ -2,14 +2,14 @@ param([switch]$TestOnly, [switch]$SkipTests)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
 $taskTools = Join-Path $repo '.tools'
-$goRoot = Join-Path $taskTools 'go1.27.3/go'
+$goRoot = Join-Path $taskTools 'go1.27.4/go'
 $goExe = Join-Path $goRoot 'bin/go.exe'
 New-Item -ItemType Directory -Force -Path $taskTools | Out-Null
 if (-not (Test-Path -LiteralPath $goExe)) {
-    $archive = Join-Path $taskTools 'go1.27.3.windows-amd64.zip'
-    if (-not (Test-Path -LiteralPath $archive)) { Invoke-WebRequest 'https://go.dev/dl/go1.27.3.windows-amd64.zip' -OutFile $archive }
-    if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'f26081f438319757f8a1b46d7d0b2c5ec7583d4038e485e0aa725cfde7885fff') { throw 'Pinned Go archive checksum mismatch' }
-    Expand-Archive -LiteralPath $archive -DestinationPath (Join-Path $taskTools 'go1.27.3') -Force
+    $archive = Join-Path $taskTools 'go1.27.4.windows-amd64.zip'
+    if (-not (Test-Path -LiteralPath $archive)) { Invoke-WebRequest 'https://go.dev/dl/go1.27.4.windows-amd64.zip' -OutFile $archive }
+    if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -ne '178ab98950ac69ab25069307dc6ade79f3816e414cce95b4da166a115cde1e7e') { throw 'Pinned Go archive checksum mismatch' }
+    Expand-Archive -LiteralPath $archive -DestinationPath (Join-Path $taskTools 'go1.27.4') -Force
 }
 $env:GOROOT = $goRoot
 $env:PATH = "$(Join-Path $goRoot 'bin');$env:PATH"
@@ -20,16 +20,13 @@ $env:GOCACHE = Join-Path $taskTools 'gocache'
 $env:GOBIN = Join-Path $taskTools 'bin'
 $env:PATH = "$env:GOBIN;$env:PATH"
 New-Item -ItemType Directory -Force -Path $env:GOBIN,(Join-Path $PSScriptRoot 'build') | Out-Null
-if ((& $goExe version) -notmatch 'go1\.27\.3 windows/amd64') { throw 'Wrong Go toolchain' }
+if ((& $goExe version) -notmatch 'go1\.27\.4 windows/amd64') { throw 'Wrong Go toolchain' }
 Push-Location $PSScriptRoot
 try {
-    $metadata = & $goExe mod download -json tailscale.com@v1.104.2 | ConvertFrom-Json
+    $metadata = & $goExe mod download -json tailscale.com@v1.104.7 | ConvertFrom-Json
     if ($LASTEXITCODE -ne 0 -or $metadata.Error) { throw "Pinned Tailscale download failed: $($metadata.Error)" }
-    if (-not (Test-Path -LiteralPath 'upstream/tailscale/go.mod')) {
-        New-Item -ItemType Directory -Force -Path 'upstream/tailscale' | Out-Null
-        Copy-Item -Path (Join-Path $metadata.Dir '*') -Destination 'upstream/tailscale' -Recurse -Force
-        Get-ChildItem -LiteralPath 'upstream/tailscale' -Recurse -File | ForEach-Object { $_.IsReadOnly = $false }
-    }
+    & python (Join-Path $PSScriptRoot 'prepare_upstream.py') $metadata.Dir $metadata.Version $metadata.Sum
+    if ($LASTEXITCODE -ne 0) { throw 'Pinned upstream source preparation failed' }
     foreach ($patchFile in @('feature/taildrop/ext.go','feature/taildrop/peerapi.go','feature/taildrop/send.go','feature/taildrop/fileops_fs.go')) {
         Copy-Item -LiteralPath (Join-Path $metadata.Dir $patchFile) -Destination (Join-Path 'upstream/tailscale' $patchFile) -Force
         (Get-Item -LiteralPath (Join-Path 'upstream/tailscale' $patchFile)).IsReadOnly = $false
@@ -87,8 +84,11 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'gomobile build failed' }
     & $goExe install golang.org/x/mobile/cmd/gobind
     if ($LASTEXITCODE -ne 0) { throw 'gobind build failed' }
-    & (Join-Path $env:GOBIN 'gomobile.exe') init
-    if ($LASTEXITCODE -ne 0) { throw 'gomobile init failed' }
+    # init installs gobind@latest. Binding uses no OpenAL, so initialize its
+    # directory directly and retain the tools installed from our locked graph.
+    New-Item -ItemType Directory -Force -Path (Join-Path $env:GOPATH 'pkg/gomobile') | Out-Null
+    & python (Join-Path $PSScriptRoot 'verify_mobile_tools.py')
+    if ($LASTEXITCODE -ne 0) { throw 'Unpinned gomobile/gobind executable' }
     & (Join-Path $env:GOBIN 'gomobile.exe') bind -target android/arm,android/arm64,android/386,android/amd64 -androidapi 26 -tags ts_omit_logtail -ldflags '-linkmode=external -extldflags=-Wl,-z,max-page-size=16384' -o build/voxnet.aar ./voxbridge
     if ($LASTEXITCODE -ne 0) { throw 'Native AAR build failed' }
     & python (Join-Path $PSScriptRoot 'notices.py')

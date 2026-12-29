@@ -21,6 +21,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
 
 	_ "golang.org/x/mobile/bind"
 
@@ -87,6 +88,8 @@ type Node struct {
 	listenOpening    bool
 	cancelMu         sync.Mutex
 	transfers        map[string]context.CancelFunc
+	callRequests     map[string]context.CancelFunc
+	chatRequests     map[string]context.CancelFunc
 	requestMu        sync.Mutex
 	requests         map[string]context.CancelFunc
 	receiptMu        sync.Mutex
@@ -118,7 +121,7 @@ var silenceStandardLog sync.Once
 func NewNode(dir, hostname string, state State, cb Callback) *Node {
 	silenceStandardLog.Do(func() { log.SetOutput(io.Discard) })
 	ctx, cancel := context.WithCancel(context.Background())
-	return &Node{dir: dir, name: hostname, state: state, cb: cb, ready: make(chan struct{}), ctx: ctx, stop: cancel, transfers: make(map[string]context.CancelFunc), requests: make(map[string]context.CancelFunc), receipts: make(map[string]*receipt)}
+	return &Node{dir: dir, name: hostname, state: state, cb: cb, ready: make(chan struct{}), ctx: ctx, stop: cancel, transfers: make(map[string]context.CancelFunc), callRequests: make(map[string]context.CancelFunc), chatRequests: make(map[string]context.CancelFunc), requests: make(map[string]context.CancelFunc), receipts: make(map[string]*receipt)}
 }
 func encode(v any) string    { b, _ := json.Marshal(v); return string(b) }
 func failure(e error) string { return encode(map[string]any{"ok": false, "error": safeError(e)}) }
@@ -300,6 +303,9 @@ func (n *Node) Close() {
 	for _, c := range n.transfers {
 		c()
 	}
+	for _, c := range n.chatRequests {
+		c()
+	}
 	n.cancelMu.Unlock()
 	n.mu.Lock()
 	started := n.started
@@ -327,7 +333,7 @@ func (n *Node) status() map[string]any {
 	err := n.startErr
 	name := n.name
 	n.mu.Unlock()
-	out := map[string]any{"state": "Starting", "connected": false, "name": name, "nodeId": "", "version": "1.104.2", "receiveDefaultOff": true, "notificationPort": 8765}
+	out := map[string]any{"state": "Starting", "connected": false, "name": name, "nodeId": "", "version": "1.104.7", "receiveDefaultOff": true, "notificationPort": 8765}
 	if closed {
 		out["state"] = "Stopped"
 		return out
@@ -645,7 +651,11 @@ func (n *Node) serveRequest(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid request", 413)
 		return
 	}
-	result, e := n.emit("request", map[string]any{"peerID": string(who.Node.StableID), "path": r.URL.Path, "method": r.Method, "body": string(body), "authorization": r.Header.Get("Authorization")})
+	peerName := who.Node.Name
+	if peerName == "" {
+		peerName = who.Node.ComputedName
+	}
+	result, e := n.emit("request", map[string]any{"peerID": string(who.Node.StableID), "peerName": notificationPeerName(peerName), "path": r.URL.Path, "method": r.Method, "body": string(body), "authorization": r.Header.Get("Authorization")})
 	if e != nil {
 		http.Error(w, "persistence unavailable", 503)
 		return
@@ -669,6 +679,23 @@ func (n *Node) serveRequest(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 }
+
+// Names shown in pairing approval come from WhoIs, never request JSON. Remove
+// control/format characters and bound the label before crossing the UI bridge.
+func notificationPeerName(name string) string {
+	var clean []rune
+	for _, r := range strings.TrimSpace(name) {
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
+			continue
+		}
+		clean = append(clean, r)
+		if len(clean) == 128 {
+			break
+		}
+	}
+	return strings.TrimSuffix(strings.TrimSpace(string(clean)), ".")
+}
+
 func (n *Node) request(ctx context.Context, s *tsnet.Server, cmd command) string {
 	lc, e := s.LocalClient()
 	if e != nil {
@@ -948,6 +975,12 @@ func (n *Node) Cancel(id string) {
 	if c := n.transfers[id]; c != nil {
 		c()
 	}
+	if c := n.callRequests[id]; c != nil {
+		c()
+	}
+	if c := n.chatRequests[id]; c != nil {
+		c()
+	}
 	n.cancelMu.Unlock()
 }
 func (n *Node) SendFile(id, target, name string, size int64, ownedFD int) {
@@ -958,7 +991,7 @@ func (n *Node) SendFile(id, target, name string, size int64, ownedFD int) {
 	}
 	ctx, cancel := context.WithTimeout(n.ctx, 30*time.Minute)
 	n.cancelMu.Lock()
-	if _, exists := n.transfers[id]; exists {
+	if _, exists := n.transfers[id]; exists || n.callRequests[id] != nil || n.chatRequests[id] != nil {
 		n.cancelMu.Unlock()
 		cancel()
 		f.Close()

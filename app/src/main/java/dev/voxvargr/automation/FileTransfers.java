@@ -48,10 +48,9 @@ final class FileTransfers {
     static final String ACTION_PICK = "dev.voxvargr.automation.PICK_TAILDROP_FILES";
     static final String ACTION_HISTORY = "dev.voxvargr.automation.TAILDROP_HISTORY";
     static final String ACTION_STORAGE = "dev.voxvargr.automation.TAILDROP_STORAGE";
-    static final String CHANNEL_TRANSFERS = "taildrop_transfers";
+    static final String CHANNEL_TRANSFERS = OngoingNotification.CHANNEL;
     static final String CHANNEL_RECEIVED = "taildrop_received";
     static final String EXTRA_BATCH = "batch";
-    static final int NOTIFICATION_ID = 7270;
     private static volatile FileTransfers instance;
     private static final int MAX_RECORDS = 1000;
     private final Context context;
@@ -499,15 +498,18 @@ final class FileTransfers {
         String type = dot >= 0 ? android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substring(dot + 1).toLowerCase(java.util.Locale.ROOT)) : null;
         return type == null ? "application/octet-stream" : type;
     }
+    private Intent fileChooser(JSONObject row, boolean share) {
+        Uri uri = readableUri(row);
+        Intent intent = new Intent(share ? Intent.ACTION_SEND : Intent.ACTION_VIEW);
+        if (share) intent.setType(mimeType(row)).putExtra(Intent.EXTRA_STREAM, uri);
+        else intent.setDataAndType(uri, mimeType(row));
+        intent.setClipData(ClipData.newRawUri("Received file", uri));
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        return Intent.createChooser(intent, share ? "Share received file" : "Open received file");
+    }
     void open(Activity activity, JSONObject row, boolean share) {
         try {
-            Uri uri = readableUri(row);
-            Intent intent = new Intent(share ? Intent.ACTION_SEND : Intent.ACTION_VIEW);
-            if (share) intent.setType(mimeType(row)).putExtra(Intent.EXTRA_STREAM, uri);
-            else intent.setDataAndType(uri, mimeType(row));
-            intent.setClipData(ClipData.newRawUri("Received file", uri));
-            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            activity.startActivity(Intent.createChooser(intent, share ? "Share received file" : "Open received file"));
+            activity.startActivity(fileChooser(row, share));
         } catch (Exception e) { new AlertDialog.Builder(activity).setMessage("The file is unavailable or no compatible app is installed.").setPositiveButton("OK", null).show(); }
     }
 
@@ -610,7 +612,7 @@ final class FileTransfers {
     private void channels() {
         if (Build.VERSION.SDK_INT < 26) return;
         NotificationManager manager = context.getSystemService(NotificationManager.class);
-        manager.createNotificationChannel(new NotificationChannel(CHANNEL_TRANSFERS, "Taildrop transfers", NotificationManager.IMPORTANCE_LOW));
+        OngoingNotification.ensureChannel(context);
         manager.createNotificationChannel(new NotificationChannel(CHANNEL_RECEIVED, "Taildrop received files", NotificationManager.IMPORTANCE_DEFAULT));
     }
     Notification progressNotification(String batch) {
@@ -619,7 +621,7 @@ final class FileTransfers {
         Intent cancel = new Intent(context, TransferSendService.class).setAction("cancel").putExtra(EXTRA_BATCH, batch);
         PendingIntent cancelPending = PendingIntent.getService(context, batch.hashCode(), cancel, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder builder = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(context, CHANNEL_TRANSFERS) : new Notification.Builder(context);
-        builder.setSmallIcon(android.R.drawable.stat_sys_upload).setContentTitle("Vox — sending files via Taildrop")
+        NotificationIcons.apply(builder, true).setContentTitle("Vox — sending files via Taildrop")
                 .setContentText("Open Vox for progress and per-file results.").setOngoing(true).setContentIntent(pending)
                 .addAction(new Notification.Action.Builder(null, "Cancel", cancelPending).build());
         long bytes = 0, total = 0; boolean known = true;
@@ -629,12 +631,17 @@ final class FileTransfers {
     }
     private void receivedNotification(JSONObject row) {
         try {
-            Intent intent = new Intent(context, TaildropShareActivity.class).setAction(ACTION_HISTORY);
+            // Launch the Android chooser directly; each receipt keeps its own file even
+            // when transfer IDs have the same hash (chooser extras do not identify an intent).
+            Intent intent = fileChooser(row, false).setIdentifier("taildrop-received-" + row.optString("id"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             PendingIntent open = PendingIntent.getActivity(context, row.optString("id").hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             Notification.Builder builder = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(context, CHANNEL_RECEIVED) : new Notification.Builder(context);
             context.getSystemService(NotificationManager.class).notify("taildrop-" + row.optString("id"), 1,
-                    builder.setSmallIcon(android.R.drawable.stat_sys_download_done).setContentTitle("Vox received a file")
-                            .setContentText("Open Vox to view the saved file.").setAutoCancel(true).setContentIntent(open).build());
+                    NotificationIcons.apply(builder, true).setContentTitle("Vox received a file")
+                            .setContentText("Tap to choose an app to open the file.").setAutoCancel(true).setContentIntent(open).build());
+            BatteryDiagnostics.notification("notify", 1, "taildrop-" + row.optString("id"),
+                    "FileTransfers", "received_file_saved", "unknown");
         } catch (SecurityException ignored) { /* Receipt remains durable when posting is blocked. */ }
     }
     void closeForTests() {
