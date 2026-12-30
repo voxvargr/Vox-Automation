@@ -2,22 +2,26 @@
 
 Purpose-built Android replacement for the user's remaining MacroDroid automations.
 
-## +plus AI local adapter (0.10.0-alpha2)
+## +plus AI local adapter (0.10.0-alpha3)
 
-The former Call transcripts section is now **+plus AI**. It connects compatible
-apps to installed +PLUS AI text models through authenticated localhost HTTPS.
-Stock Budgie uses its existing Custom (OpenAI-compatible) cleanup provider;
-Budgie does not need a custom APK. Use **Install HTTPS trust with root** to stage
-this installation's public certificate module, reboot, then configure Budgie.
-Vox releases its model lease 30 seconds after the queue empties. The listener
-is optional and starts only when explicitly enabled. This optional integration
-requires Android 14+; other Vox features retain Android 12 support.
+[Budgie 2.5.0-beta.1](https://github.com/AIviary/Budgie/releases/tag/v2.5.0-beta.1)
+and later can use **+plus AI** on the same phone without root, certificates or
+a reboot. In Vox, choose **Connection on this phone → HTTP**, enable the adapter
+and open **Show Budgie setup**. Use `http://127.0.0.1:8768/v1`, the Vox client
+key and selected model for Custom (OpenAI-compatible) cleanup. Keep speech
+recognition offline. Only use HTTP while Vox reports it is listening.
+
+Configured HTTPS installations keep their settings. For optional HTTPS, Budgie
+can use this phone's public CA installed in Android Settings. The listener
+starts only on request and releases its model lease after 30 seconds idle.
+This integration requires Android 14+ and an installed +PLUS AI model.
+Other Vox features retain Android 12 support.
 
 See [setup, certificate trust and limits](docs/plus-ai-adapter.md) and
-[local verification and remaining phone tests](docs/verification-plus-ai-2026-12-29.md).
+[local verification and remaining phone tests](docs/verification-plus-ai-2026-12-30.md).
 Old transcript jobs are disabled without deleting saved recordings or results.
 The Windows transcript worker is retired; desktop AI Chat remains separate.
-The current APK is `VoxAutomation-0.10.0-alpha2-debug.apk`.
+The current APK is `VoxAutomation-0.10.0-alpha3-debug.apk`.
 
 ## Flash-a-holic preview (0.10.0-alpha1)
 

@@ -1,9 +1,7 @@
 # +plus AI local adapter
 
-Vox 0.10.0-alpha2/code 40 replaces the old Call transcripts section with
-**+plus AI**. Stock Budgie can use its existing Custom (OpenAI-compatible)
-cleanup provider through Vox. Budgie updates do not need to include Vox changes
-while that API remains compatible. Other apps can use the same limited text API.
+Vox 0.10.0-alpha3/code 41 connects Budgie's Custom (OpenAI-compatible)
+cleanup provider to +PLUS AI on the same phone. Other apps can use this limited text API.
 No PC, Tailscale connection, official Tailscale application or new VPN is involved.
 
 ## Requirements and setup
@@ -15,31 +13,51 @@ verified installed text model is required; Vox does not bypass catalog signature
 expiry or model verification. The currently public catalog was expired during
 testing, so a clean emulator could not provide a legitimate real-model test.
 
-1. Install this Vox APK as an update, preserving app data. Expand **+plus AI**.
+1. Update Vox in place and use [Budgie 2.5.0-beta.1](https://github.com/AIviary/Budgie/releases/tag/v2.5.0-beta.1)
+   or newer. [Beta.2](https://github.com/AIviary/Budgie/releases/tag/v2.5.0-beta.2)
+   fixes an accessibility crash. Expand **+plus AI** in Vox.
 2. Tap **Allow Vox to use +PLUS AI**, grant its permission, then **Refresh installed
    models** and choose an installed model. CPU is the default; GPU is optional.
-3. Tap **Install HTTPS trust with root** and review the system-trust disclosure.
-   Grant root when requested. Vox uses the existing root manager's native module
-   installer and verifies the staged public certificate and boot script. Reboot
-   manually. A successful installation message is not proof that trust is active.
-4. Alternatively, **Prepare HTTPS trust module** exports a checksum-verified ZIP
-   for manual installation through a compatible root manager. Export alone makes
-   no system change. This is a certificate module, not an AI model or root installer.
-5. **Create client API key**, label it Budgie and save the once-shown key.
-6. **Enable local AI adapter**, then **Test selected model locally**. That test
-   actually submits a small prompt to the selected provider model.
-7. In stock Budgie, retain **Offline** speech recognition. Select AI cleanup
-   **Custom (OpenAI-compatible)**, URL **`https://127.0.0.1:8768/v1`**, the exact
-   selected model ID and the generated key. Choose Always cleanup and dictate.
+3. **Connection on this phone** defaults to **HTTP** on fresh setups. If you
+   already selected a model or prepared a certificate in alpha2, Vox keeps HTTPS.
+   To switch, stop the adapter, tap **Connection on this phone → HTTP → Use HTTP**.
+   Your selected model and client keys stay valid. No certificate or reboot is needed.
+4. Keep your existing key or tap **Create client API key**, label it Budgie and
+   save the once-shown key. Reusing a label replaces that client's old key.
+5. Tap **Enable local AI adapter** and wait for **Listening only on**. Try
+   **Test selected model locally** to submit a small prompt directly to +PLUS AI.
+6. In **Show Budgie setup**, copy the URL. In Budgie, open **AI services →
+   Custom server** and enter **`http://127.0.0.1:8768/v1`** and the Vox API key.
+   Budgie labels the key optional, but Vox requires it.
+7. Keep **Speech to text** offline. Under **Cleanup**, select **Always** and
+   **Custom (OpenAI-compatible)**. Pick the exact model ID shown by Vox and dictate.
+
+HTTP is limited to this phone and provides no server authentication. Another
+app could listen on the same port while Vox is stopped and receive your key
+and text. Only use HTTP cleanup while Vox reports it is listening. If the port
+is busy, stop using the endpoint until resolved. Use HTTPS for server verification.
+Switching modes does not remove previously installed trust.
 
 The custom base address can also affect Budgie's custom transcription provider.
 Vox implements text cleanup, not an audio transcription HTTP endpoint; retain
 Budgie's offline recognition. Phone+ continues to own its separate call recording,
 recognition and summaries. No cloud fallback is configured by Vox.
 
-## Certificate installation and removal
+## Optional HTTPS
 
-Stock Budgie requires HTTPS with normal Android trust. Vox generates a unique
+Stop the adapter and select **HTTPS**. Use `https://127.0.0.1:8768/v1` in Budgie.
+Only one mode runs at a time. TLS errors never trigger fallback to HTTP.
+
+- **Without root**, tap **Export HTTPS certificate for Android**. Install the
+  saved `.crt` via Android Settings → Install a certificate → CA certificate.
+  Budgie 2.5.0-beta.1+ supports user trust on loopback. This also affects other
+  apps that trust user CAs. Remove the CA in Android credential settings to revoke it.
+- **For older clients requiring system trust**, use **Install HTTPS trust with root**
+  or **Prepare HTTPS trust module** for manual installation in a compatible root
+  manager. Reboot manually after installation. A verified export or staged
+  module does not establish that a client trusts the certificate.
+
+Vox generates a unique
 RSA/SHA-256 localhost server certificate and CA using Bouncy Castle. The CA signing
 private key is discarded; only the localhost leaf key remains in private
 `no_backup` storage with a SecureVault-wrapped PKCS12 password. APKs and module
@@ -88,7 +106,7 @@ Vox never invokes +PLUS AI's global `cancel()`. Unconfirmed provider outcomes ar
 quarantined for manual review and are never reported as freed. Re-enabling is
 blocked while a prior Vox operation has not safely released its lease.
 
-Requests stay on `127.0.0.1:8768`, require HTTPS and per-client Bearer keys, and
+Requests stay on `127.0.0.1:8768`, require per-client Bearer keys in either mode, and
 cannot select another host, backend, filesystem operation or tool. Keys are
 random, independently revocable and hashed at rest in SecureVault. API calls
 and model content are not logged by this adapter. The UI's status refresh reads

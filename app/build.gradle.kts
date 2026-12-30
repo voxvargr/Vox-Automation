@@ -26,8 +26,8 @@ android {
         applicationId = "dev.voxvargr.automation"
         minSdk = 31
         targetSdk = 36
-        versionCode = 40
-        versionName = "0.10.0-alpha2"
+        versionCode = 41
+        versionName = "0.10.0-alpha3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

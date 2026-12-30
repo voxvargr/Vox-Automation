@@ -24,6 +24,10 @@ public final class PlusAiAndroidTest {
     private final Context context=ApplicationProvider.getApplicationContext();
     @Test public void perInstallTlsAndModuleExportNeverContainPrivateKeys()throws Exception{
         PlusAiTls tls=new PlusAiTls(context);assertNotNull(tls.serverContext());
+        File exported=tls.exportPublicCa();
+        assertTrue(exported.getName().endsWith(".crt"));
+        assertArrayEquals(tls.certificate().getEncoded(),read(new FileInputStream(exported)));
+        assertTrue(tls.certificate().getBasicConstraints()>=0);
         String name=tls.certificateFileName();File module=tls.exportTrustModule();
         boolean cert=false,service=false;
         try(ZipFile zip=new ZipFile(module)){
@@ -37,6 +41,71 @@ public final class PlusAiAndroidTest {
         }assertTrue(cert);assertTrue(service);
         // Public test artifact for the isolated emulator's explicit trust installation.
         try(ZipFile zip=new ZipFile(module);InputStream in=zip.getInputStream(zip.getEntry("system/etc/security/cacerts/"+name));OutputStream out=new FileOutputStream(new File(context.getCacheDir(),"plus-ai-test-ca.0"))){copy(in,out);}
+    }
+    @Test public void httpUsesActualClientKeysWithoutCreatingOrReplacingTls()throws Exception{
+        PlusAiSettings settings=new PlusAiSettings(context);
+        String originalMode=settings.prefs().getString("transport",null),originalModel=settings.prefs().getString("model",null);
+        File identity=new File(context.getNoBackupFilesDir(),"plus-ai-tls/identity.p12");
+        boolean hadDirectory=PlusAiTls.hasIdentityDirectory(context);
+        long modified=identity.lastModified();
+        String key=settings.newKey("localhost-http-test");
+        AtomicInteger calls=new AtomicInteger();
+        try{
+            settings.prefs().edit().remove("transport").putString("model","fixture").commit();
+            assertEquals(PlusAiSettings.Transport.HTTPS,settings.transport());
+            settings.selectTransport(PlusAiSettings.Transport.HTTP);
+            settings.selectModel("fixture");
+            PlusAiSettings restored=new PlusAiSettings(context);
+            assertEquals(PlusAiSettings.Transport.HTTP,restored.transport());
+            assertTrue(restored.authorized("Bearer "+key));
+            PlusAiEngine engine=new PlusAiEngine(new PlusAiEngine.Backend(){
+                public JSONObject generate(PlusAiProtocol.Request request,String cpu)throws Exception{
+                    calls.incrementAndGet();return new JSONObject().put("model",request.model).put("text","Fixture response.");
+                }
+                public boolean release(){return true;}
+            });
+            try(PlusAiServer server=restored.transport().listen(context,restored,engine)){
+                server.start();
+                assertEquals(8768,server.port());
+                try(java.net.ServerSocket duplicate=new java.net.ServerSocket()){
+                    duplicate.setReuseAddress(true);
+                    duplicate.bind(new java.net.InetSocketAddress("127.0.0.1",8768));
+                    fail("The live adapter must own its port exclusively");
+                }catch(java.net.BindException expected){/* Exclusive on Android. */}
+                String response=cleanup(key);
+                assertTrue(response,response.startsWith("HTTP/1.1 200 "));
+                assertTrue(response.contains("Fixture response."));
+                settings.revokeAll();
+                assertTrue(cleanup(key).startsWith("HTTP/1.1 401 "));
+                assertEquals(1,calls.get());
+            }
+            try(java.net.ServerSocket replacement=new java.net.ServerSocket()){
+                replacement.setReuseAddress(true);
+                replacement.bind(new java.net.InetSocketAddress("127.0.0.1",8768));
+            }
+            assertEquals(hadDirectory,PlusAiTls.hasIdentityDirectory(context));
+            assertEquals(modified,identity.lastModified());
+        }finally{
+            settings.prefs().edit().putString("transport",originalMode).putString("model",originalModel).commit();
+        }
+    }
+    private String cleanup(String key)throws IOException{
+        String body="{\"model\":\"fixture\",\"messages\":[{\"role\":\"user\",\"content\":\"test\"}]}";
+        try(java.net.Socket socket=new java.net.Socket("127.0.0.1",8768)){
+            socket.setSoTimeout(5000);
+            socket.getOutputStream().write(("POST /v1/chat/completions HTTP/1.1\r\nHost: 127.0.0.1:8768\r\n"
+                    +"Authorization: Bearer "+key+"\r\nContent-Type: application/json\r\nContent-Length: "+body.length()+"\r\n\r\n"+body)
+                    .getBytes(StandardCharsets.US_ASCII));
+            // A refused POST can close with unread request bytes. Read the exact HTTP frame.
+            DataInputStream in=new DataInputStream(socket.getInputStream());
+            StringBuilder headers=new StringBuilder();
+            while(headers.length()<4096 && !headers.toString().endsWith("\r\n\r\n"))headers.append((char)in.readUnsignedByte());
+            java.util.regex.Matcher length=java.util.regex.Pattern.compile("\r\nContent-Length: ([0-9]{1,5})\r\n").matcher(headers);
+            assertTrue(length.find());
+            byte[] result=new byte[Integer.parseInt(length.group(1))];
+            in.readFully(result);
+            return headers+new String(result,StandardCharsets.UTF_8);
+        }
     }
     @Test public void clientsHaveIndependentKeysAndRevocationIsEffective()throws Exception{
         PlusAiSettings settings=new PlusAiSettings(context);String a=settings.newKey("fixture-a"),b=settings.newKey("fixture-b");

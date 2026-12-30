@@ -19,13 +19,20 @@ import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder;
 final class PlusAiTls {
     private final Context context;
     private final File directory;
-    PlusAiTls(Context context){this.context=context.getApplicationContext();directory=new File(this.context.getNoBackupFilesDir(),"plus-ai-tls");}
+    private static File identityDirectory(Context context){return new File(context.getNoBackupFilesDir(),"plus-ai-tls");}
+    static boolean hasIdentityDirectory(Context context){return identityDirectory(context).exists();}
+    PlusAiTls(Context context){this.context=context.getApplicationContext();directory=identityDirectory(this.context);}
     synchronized SSLContext serverContext()throws Exception{
         KeyStore keys=keys();KeyManagerFactory managers=KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
         char[] password=password();try{managers.init(keys,password);}finally{Arrays.fill(password,'\0');}
         SSLContext ssl=SSLContext.getInstance("TLS");ssl.init(managers.getKeyManagers(),null,new SecureRandom());return ssl;
     }
     synchronized X509Certificate certificate()throws Exception{return (X509Certificate)keys().getCertificateChain("localhost")[1];}
+    synchronized File exportPublicCa()throws Exception{
+        File out=new File(context.getCacheDir(),"vox-plus-ai-local-ca.crt");
+        try(OutputStream stream=new FileOutputStream(out)){stream.write(certificate().getEncoded());}
+        return out;
+    }
     synchronized String certificateFileName()throws Exception{
         X509Certificate cert=certificate();String prefix=oldSubjectHash(cert);
         for(int index=0;index<10;index++){

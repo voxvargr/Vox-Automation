@@ -6,18 +6,20 @@ The handoff is the project migration record, not evidence that a new APK was bui
 
 ## Current baseline
 
-- **+plus AI** replaces Call transcripts in 0.10.0-alpha2. Read
-  `docs/plus-ai-adapter.md` and `docs/verification-plus-ai-2026-12-29.md`.
-  Preserve loopback-only authenticated HTTPS, original +PLUS AI signer checks,
+- **+plus AI** replaced Call transcripts in 0.10.0-alpha2. Read
+  `docs/plus-ai-adapter.md` and `docs/verification-plus-ai-2026-12-30.md`.
+  Preserve authenticated loopback-only HTTP or HTTPS, original +PLUS AI signer checks,
   bounded single-job generation, 30-second empty-queue lease release, and explicit
-  public-CA root installation. Never invoke the provider's global cancel API.
+  public-CA export and optional root installation. New setups use HTTP for
+  Budgie 2.5.0-beta.1+. Keep configured HTTPS on upgrade and never downgrade
+  on TLS failure. Never invoke the provider's global cancel API.
   Unknown provider outcomes retain ownership; restarting cannot overlap an old
   Vox operation. Stock Budgie transport has emulator evidence; real-model and
   physical root-manager installation remain phone acceptance gates.
   Old transcript jobs/components are retired without deleting saved data. The
   Windows transcript worker remains disabled; preserve separate desktop AI Chat,
   ordinary file transfers and notification forwarding.
-- Android Java app source/build: `dev.voxvargr.automation`, version 0.10.0-alpha2/code 40.
+- Android Java app source/build: `dev.voxvargr.automation`, version 0.10.0-alpha3/code 41.
   Source version is not evidence that either phone has been updated.
 - Flash-a-holic is the bottom main-screen section, a functional backup/recovery
   preview with explicit incomplete coverage. Read `docs/flash-a-holic.md`,

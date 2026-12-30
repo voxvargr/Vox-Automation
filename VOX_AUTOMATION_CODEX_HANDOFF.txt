@@ -1,5 +1,11 @@
 VOX AUTOMATION - CODEX PROJECT HANDOFF
-CURRENT UPDATE - 2026-12-29, 0.10.0-alpha2 / code 40:
+CURRENT UPDATE - 2026-12-30, 0.10.0-alpha3 / code 41:
+Budgie 2.5.0-beta.1+ supports authenticated HTTP on 127.0.0.1:8768/v1.
+Fresh setups require no root or certificate. Configured HTTPS stays selected
+on upgrade. Optional HTTPS supports public CA export for Android user trust.
+Read docs/plus-ai-adapter.md and docs/verification-plus-ai-2026-12-30.md.
+
+PREVIOUS UPDATE - 2026-12-29, 0.10.0-alpha2 / code 40:
 +plus AI now replaces Call transcripts. It provides a user-enabled localhost
 HTTPS adapter for stock Budgie and text-chat compatible clients, using the
 original +PLUS AI Binder service. Root trust installation/export is explicit;

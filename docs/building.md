@@ -4,9 +4,9 @@ The maintained source is the `main` branch of `voxvargr/Vox-Automation`.
 Version tags identify the source used for each published APK. Use the same APK
 on both phones; each phone keeps its own preferences and permissions.
 
-Current build: **0.10.0-alpha2 / code 40**, debug APK
-`VoxAutomation-0.10.0-alpha2-debug.apk`. It retains the current machine signing
-identity below. See [adapter verification](verification-plus-ai-2026-12-29.md)
+Current build: **0.10.0-alpha3 / code 41**, debug APK
+`VoxAutomation-0.10.0-alpha3-debug.apk`. It retains the current machine signing
+identity below. See [adapter verification](verification-plus-ai-2026-12-30.md)
 for test scope and remaining physical phone checks. Bouncy Castle 1.80 creates
 per-install standard X.509 localhost certificates; no certificate private keys
 are included in source or the exported root trust module.

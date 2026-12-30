@@ -28,21 +28,27 @@ public final class PlusAiService extends Service {
     @Override public void onCreate(){
         super.onCreate();OngoingNotification.start(this,"Local AI adapter — loopback only");
         if(!previousReleased()){last="Adapter off; previous provider operation still owns its lease";stopSelf();return;}
-        active=this;last="Starting local HTTPS adapter";
+        active=this;
+        PlusAiSettings settings=new PlusAiSettings(this);
+        PlusAiSettings.Transport transport=settings.transport();
+        last="Starting local "+transport+" adapter";
         Thread start=new Thread(()->{
             PlusAiEngine created=null;
             try{
                 PlusAiAndroidBackend.trusted(this);
-                PlusAiSettings settings=new PlusAiSettings(this);
                 if(settings.model().isEmpty())throw new IllegalStateException();
                 created=new PlusAiEngine(new PlusAiAndroidBackend(this));
-                PlusAiServer made=new PlusAiServer(new PlusAiTls(this).serverContext(),PlusAiSettings.PORT,new PlusAiServer.Configuration(){
-                    public boolean authorized(String header)throws Exception{return settings.authorized(header);}
-                    public String model(){return settings.model();}
-                    public String backend(){return settings.backend();}
-                },created);
-                synchronized(this){if(stopped){made.close();return;}engine=created;server=made;made.start();last="Listening only on "+PlusAiSettings.BASE;}
-            }catch(Exception unavailable){if(created!=null)created.close();last="Adapter could not start. Check provider permission, model, TLS identity and port availability.";stopSelf();}
+                PlusAiServer made=transport.listen(this,settings,created);
+                synchronized(this){if(stopped){made.close();return;}engine=created;server=made;made.start();last="Listening only on "+transport.base();}
+            }catch(Exception unavailable){
+                if(created!=null)created.close();
+                synchronized(this){
+                    if(stopped)return;
+                    last=transport+" adapter could not start. Check provider permission, model and port "+PlusAiSettings.PORT+"."
+                            +(transport==PlusAiSettings.Transport.HTTPS?" Also check the HTTPS identity.":"");
+                    stopSelf();
+                }
+            }
         },"vox-local-ai-start");start.setDaemon(true);start.start();
     }
     @Override public int onStartCommand(Intent intent,int flags,int id){return START_NOT_STICKY;}

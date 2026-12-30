@@ -8,26 +8,34 @@ import java.util.concurrent.*;
 import javax.net.ssl.*;
 import org.json.*;
 
-/** Loopback HTTPS only; one bounded request per connection, no CORS, HTTP, redirects or external routing. */
+/** One explicit loopback transport. Both use the same authenticated, bounded request handler. */
 final class PlusAiServer implements AutoCloseable {
     interface Configuration {
         boolean authorized(String header)throws Exception;
         String model();
         String backend();
     }
-    private final SSLServerSocket listener;
+    private final ServerSocket listener;
     private final Configuration configuration;
     private final PlusAiEngine engine;
     private final ThreadPoolExecutor clients;
     private final Set<Socket> sockets=ConcurrentHashMap.newKeySet();
     private volatile boolean closed;
-    PlusAiServer(SSLContext ssl,int port,Configuration configuration,PlusAiEngine engine)throws IOException{
+    static PlusAiServer http(int port,Configuration configuration,PlusAiEngine engine)throws IOException{
+        return new PlusAiServer(new ServerSocket(),port,configuration,engine);
+    }
+    static PlusAiServer https(SSLContext ssl,int port,Configuration configuration,PlusAiEngine engine)throws IOException{
+        SSLServerSocket socket=(SSLServerSocket)ssl.getServerSocketFactory().createServerSocket();
+        socket.setEnabledProtocols(Arrays.stream(socket.getSupportedProtocols()).filter(p->p.equals("TLSv1.2")||p.equals("TLSv1.3")).toArray(String[]::new));
+        return new PlusAiServer(socket,port,configuration,engine);
+    }
+    private PlusAiServer(ServerSocket listener,int port,Configuration configuration,PlusAiEngine engine)throws IOException{
         this.configuration=configuration;this.engine=engine;
         clients=new ThreadPoolExecutor(0,4,1,TimeUnit.SECONDS,new SynchronousQueue<>(),r->{Thread t=new Thread(r,"vox-local-ai-http");t.setDaemon(true);return t;});
-        listener=(SSLServerSocket)ssl.getServerSocketFactory().createServerSocket();
-        try{listener.setReuseAddress(false);listener.bind(new InetSocketAddress(InetAddress.getByName("127.0.0.1"),port),8);}
+        this.listener=listener;
+        // Allow a stopped adapter to restart while its last client connection is in TIME_WAIT.
+        try{listener.setReuseAddress(true);listener.bind(new InetSocketAddress(InetAddress.getByName("127.0.0.1"),port),8);}
         catch(IOException failure){listener.close();clients.shutdown();throw failure;}
-        listener.setEnabledProtocols(Arrays.stream(listener.getSupportedProtocols()).filter(p->p.equals("TLSv1.2")||p.equals("TLSv1.3")).toArray(String[]::new));
     }
     void start(){Thread accept=new Thread(()->{
         while(!closed){try{
@@ -38,8 +46,8 @@ final class PlusAiServer implements AutoCloseable {
     int port(){return listener.getLocalPort();}
     private void serve(Socket socket){
         try(Socket managed=socket){
-            SSLSocket tls=(SSLSocket)managed;tls.startHandshake();
-            InputStream input=tls.getInputStream();OutputStream output=tls.getOutputStream();
+            if(managed instanceof SSLSocket tls)tls.startHandshake();
+            InputStream input=managed.getInputStream();OutputStream output=managed.getOutputStream();
             try{
                 String first=line(input,4096);String[] request=first.split(" ",-1);
                 if(request.length!=3 || !request[2].equals("HTTP/1.1"))throw new PlusAiProtocol.Failure(400,"invalid_http","HTTP/1.1 is required.");
