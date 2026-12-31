@@ -95,6 +95,26 @@ func TestEmbeddedTsnetAcknowledgementAndTaildropGate(t *testing.T) {
 	if e = lc.PushFile(ctx, rs.Self.ID, int64(len(fixture)), "fixture.txt", bytes.NewReader(fixture)); e != nil {
 		t.Fatal(e)
 	}
+	restore, err := n.beginSendMode(sender, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := n.beginSendMode(sender, false); err == nil {
+		t.Fatal("trial overlapped standard upload")
+	}
+	err = lc.PushFile(ctx, rs.Self.ID, int64(len(fixture)), "rack-fixture.txt", bytes.NewReader(fixture))
+	restore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	standard, err := n.beginSendMode(sender, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	standard()
+	if counterValue(tcpRetransmits(sender)) < 0 {
+		t.Fatal("embedded TCP retransmit counter unavailable")
+	}
 	n.receiptMu.Lock()
 	var r *receipt
 	for _, item := range n.receipts {

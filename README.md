@@ -1,5 +1,12 @@
 # Vox Automation
 
+## Taildrop transfer tests (0.10.0-alpha5)
+
+Embedded Tailscale 1.106.7. Outgoing files show speed, route, Vox TCP
+retransmissions and separate preparation and upload times. Optional RACK
+testing starts off for each new share. See [Taildrop](docs/taildrop.md)
+and [verification](docs/verification-taildrop-alpha5.md).
+
 Purpose-built Android replacement for the user's remaining MacroDroid automations.
 
 ## +plus AI local adapter (0.10.0-alpha4)

@@ -1,4 +1,4 @@
-"""Apply small, exact, idempotent changes to tailscale.com v1.104.7.
+"""Apply small, exact, idempotent changes to tailscale.com v1.106.7.
 
 The dependency is downloaded and authenticated by Go's module checksum database.
 Patched source stays generated; patch inputs and tests are source controlled.

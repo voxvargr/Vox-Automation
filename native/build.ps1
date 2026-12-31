@@ -23,7 +23,7 @@ New-Item -ItemType Directory -Force -Path $env:GOBIN,(Join-Path $PSScriptRoot 'b
 if ((& $goExe version) -notmatch 'go1\.27\.4 windows/amd64') { throw 'Wrong Go toolchain' }
 Push-Location $PSScriptRoot
 try {
-    $metadata = & $goExe mod download -json tailscale.com@v1.104.7 | ConvertFrom-Json
+    $metadata = & $goExe mod download -json tailscale.com@v1.106.7 | ConvertFrom-Json
     if ($LASTEXITCODE -ne 0 -or $metadata.Error) { throw "Pinned Tailscale download failed: $($metadata.Error)" }
     & python (Join-Path $PSScriptRoot 'prepare_upstream.py') $metadata.Dir $metadata.Version $metadata.Sum
     if ($LASTEXITCODE -ne 0) { throw 'Pinned upstream source preparation failed' }

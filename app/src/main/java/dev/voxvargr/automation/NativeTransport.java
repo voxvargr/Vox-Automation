@@ -67,7 +67,7 @@ public final class NativeTransport implements AutoCloseable {
     /** Worker-thread calls for commands that wait for network/local API responses. */
     public String command(String json) { return node.command(json); }
     /** Native owns and closes ownedFd on every completion, failure and cancel path. */
-    public void sendFile(String id, String target, String name, long size, int ownedFd) { node.sendFile(id, target, name, size, ownedFd); }
+    public void sendFile(String id, String target, String name, long size, int ownedFd, boolean rack) { node.sendFileWithRecovery(id, target, name, size, ownedFd, rack); }
     /** Copies a completed private spool file without deleting it; call on a worker. */
     public String receiveFile(String spoolName, int ownedFd) { return node.receiveFile(spoolName, ownedFd); }
     /** Bounded call-worker HTTP exchange; native always adopts and closes ownedFd when non-negative. */

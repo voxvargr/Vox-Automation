@@ -73,6 +73,39 @@ public final class FileTransferStorageTest {
         }
     }
 
+    @Test public void indexedBatchAndRecentHistoryStayCurrentAcrossRestartAndStall() throws Exception {
+        String batch = UUID.randomUUID().toString(), id = UUID.randomUUID().toString();
+        String other = UUID.randomUUID().toString();
+        seed(outgoing(id, batch).put("state", "ready"));
+        seed(outgoing(other, UUID.randomUUID().toString()).put("state", "accepted"));
+        files.closeForTests(); files = new FileTransfers(context);
+        assertEquals(1, files.batch(batch).size());
+        assertEquals(id, files.batch(batch).get(0).getString("id"));
+        FileTransfers.HistoryPage page = new FileTransfers.HistoryPage();
+        assertEquals(2, files.recent(page).size());
+        // Simulate a running upload with no additional bytes and an independent UI sample.
+        try (SQLiteDatabase database = database()) {
+            JSONObject row = files.find(id).put("state", "sending").put("lastProgress", 37L);
+            byte[] encrypted = new SecureVault(context).seal(row.toString().getBytes(StandardCharsets.UTF_8));
+            database.execSQL("UPDATE transfers SET state=?,payload=? WHERE id=?", new Object[]{"sending", encrypted, id});
+        }
+        JSONObject event = new JSONObject().put("id", id).put("bytes", 0).put("direction", "outgoing")
+                .put("sendMs", 1500).put("bytesPerSecond", 0).put("path", "direct").put("tcpRetransmits", 3);
+        assertTrue(new JSONObject(files.nativeEvent("progress", event.toString())).getBoolean("ok"));
+        assertEquals(37L, files.find(id).getLong("lastProgress"));
+        assertEquals(3, files.batch(batch).get(0).getInt("tcpRetransmits"));
+        assertTrue(files.recent(page).stream().anyMatch(row -> row.optString("path").equals("direct")));
+        files.nativeEvent("outgoing", event.put("state","accepted").put("bytes",4).put("sendMs",2000).toString());
+        files.closeForTests(); files = new FileTransfers(context);
+        assertEquals("accepted", files.batch(batch).get(0).getString("state"));
+        assertEquals(2000, files.find(id).getLong("sendMs"));
+        // Unrelated unreadable history must never be opened by the current batch query.
+        try (SQLiteDatabase database = database()) {
+            database.execSQL("UPDATE transfers SET payload=? WHERE id=?", new Object[]{new byte[]{1,2,3}, other});
+        }
+        assertEquals(1, files.batch(batch).size());
+    }
+
     @Test public void incomingAdmissionAckRequiresEncryptedDurableRecord() throws Exception {
         String id = UUID.randomUUID().toString();
         assertTrue(new JSONObject(files.nativeEvent("incoming", incoming(id, "receiving").toString())).getBoolean("ok"));

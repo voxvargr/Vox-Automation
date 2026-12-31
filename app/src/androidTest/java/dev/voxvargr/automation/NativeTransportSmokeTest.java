@@ -43,7 +43,7 @@ public class NativeTransportSmokeTest {
             JSONObject receive=new JSONObject(first.command("{\"op\":\"receive\",\"enabled\":false,\"storageReady\":false}"));
             assertTrue(receive.toString(),receive.optBoolean("ok"));
             JSONObject snapshot=new JSONObject(first.command("{\"op\":\"status\"}"));
-            assertEquals("1.104.7",snapshot.getString("version"));
+            assertEquals("1.106.7",snapshot.getString("version"));
             assertTrue(snapshot.optBoolean("receiveDefaultOff"));
             assertNotEquals("Error",snapshot.optString("state"));
             assertTrue(new JSONObject(first.command("{\"op\":\"waiting\"}")).optBoolean("ok"));

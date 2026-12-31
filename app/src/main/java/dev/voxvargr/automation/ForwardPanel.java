@@ -648,7 +648,7 @@ final class ForwardPanel {
     private void diagnostics() {
         JSONObject n = runtime.nodeStatus();
         String details = "Vox · notification protocol 1 / pairing 2\n" + runtime.status()
-            + "\nTailscale " + n.optString("version", "1.104.7") + " · Go 1.27.4"
+            + "\nTailscale " + n.optString("version", "1.106.7") + " · Go 1.27.4"
             + "\nNode: " + n.optString("nodeId", "unknown")
             + "\nPending: " + forwarding.pendingCount() + "\n" + forwarding.status();
         new AlertDialog.Builder(activity)

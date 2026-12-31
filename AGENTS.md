@@ -18,7 +18,7 @@ The handoff is the project migration record, not evidence that a new APK was bui
   Old transcript jobs/components are retired without deleting saved data. The
   Windows transcript worker remains disabled; preserve separate desktop AI Chat,
   ordinary file transfers and notification forwarding.
-- Android Java app source/build: `dev.voxvargr.automation`, version 0.10.0-alpha4/code 42.
+- Android Java app source/build: `dev.voxvargr.automation`, version 0.10.0-alpha5/code 43.
   Source version is not evidence that either phone has been updated.
 - Flash-a-holic is the bottom main-screen section, a functional backup/recovery
   preview with explicit incomplete coverage. Read `docs/flash-a-holic.md`,
@@ -40,9 +40,10 @@ The handoff is the project migration record, not evidence that a new APK was bui
 - The Places map supports smooth pinch zoom, drag, tap recenter and +/-. Preserve
   focal anchoring, pointer handoff and the geofence radius in meters. Read
   `docs/verification-0.9.10.md` before changing map gestures or tile projection.
-- Embedded transport pins Tailscale v1.104.7 and Go 1.27.4. Preserve the
-  version-pinned Taildrop adapter and source-built AAR; consult
-  `docs/verification-0.9.6.md` for fresh checks and remaining acceptance gates.
+- Embedded transport pins Tailscale v1.106.7 and Go 1.27.4. Preserve the
+  version-pinned Taildrop adapter and source-built AAR. Read
+  `docs/verification-taildrop-alpha5.md` and `docs/taildrop.md` for current
+  checks, temporary RACK recovery scope and physical test limits.
 - Approved launcher artwork is separate from notification small icons. Use
   `ic_stat_vox_transfer` for file and call-transcript transfer/result notices;
   `ic_stat_vox` for every other Vox notification. The shared status card switches

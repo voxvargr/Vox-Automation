@@ -1,5 +1,11 @@
 VOX AUTOMATION - CODEX PROJECT HANDOFF
-CURRENT UPDATE - 2026-12-30, 0.10.0-alpha4 / code 42:
+CURRENT UPDATE - 2026-12-30, 0.10.0-alpha5 / code 43:
+Embedded Tailscale 1.106.7. Read docs/taildrop.md and
+docs/verification-taildrop-alpha5.md before changing transfer diagnostics or
+the optional RACK test. Preserve independent receive controls and enrollment.
+The Pixel throughput comparison remains a physical-device test.
+
+PREVIOUS UPDATE - 2026-12-30, 0.10.0-alpha4 / code 42:
 +plus AI now accepts authenticated HTTP only at http://127.0.0.1:8768/v1.
 First startup removes the old Vox adapter settings, key hashes, TLS identity
 and private trust caches. Select the model again and replace the Budgie API key.

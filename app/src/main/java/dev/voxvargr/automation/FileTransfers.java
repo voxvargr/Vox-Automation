@@ -63,6 +63,10 @@ final class FileTransfers {
     private final ConcurrentHashMap<String, Boolean> stoppedBatches = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Boolean> runningBatches = new ConcurrentHashMap<>();
     private final Object lock = new Object();
+    // Only random IDs live in this index. Preserve encrypted rows and the existing DB schema.
+    private final java.util.Map<String, String> batchById = new java.util.LinkedHashMap<>();
+    private volatile long revision;
+    long revision() { return revision; }
     private volatile String storageFailure;
     private final java.util.concurrent.atomic.AtomicBoolean recovering = new java.util.concurrent.atomic.AtomicBoolean();
     private final java.util.concurrent.Semaphore outgoingPermit = new java.util.concurrent.Semaphore(1, true);
@@ -86,6 +90,7 @@ final class FileTransfers {
         // No automatic retransmission of an ambiguous in-flight upload after process death.
         try { synchronized (lock) {
             for (JSONObject row : history()) {
+                index(row);
                 String state = row.optString("state");
                 if (state.equals("sending")) update(row, "uncertain", "Interrupted; recipient may have accepted this file. Check before retrying.");
                 else if (state.equals("preparing")) update(row, "failed", "Preparation interrupted; reselect the source if access has expired.");
@@ -162,7 +167,7 @@ final class FileTransfers {
 
     synchronized String createDraft(List<Uri> sources, int grantFlags, String batch) throws Exception {
         if (!batch(batch).isEmpty()) return batch;
-        if (history().size() > MAX_RECORDS - TransferRules.MAX_FILES) throw new IllegalStateException("File history is full. Clear finished history before selecting more files.");
+        if (recordCount() > MAX_RECORDS - TransferRules.MAX_FILES) throw new IllegalStateException("File history is full. Clear finished history before selecting more files.");
         List<String> references = new ArrayList<>();
         List<JSONObject> records = new ArrayList<>();
         for (Uri uri : sources) references.add(uri.toString());
@@ -200,6 +205,7 @@ final class FileTransfers {
             db.beginTransaction();
             try { for (JSONObject record : records) save(record); db.setTransactionSuccessful(); }
             finally { db.endTransaction(); }
+            for (JSONObject record : records) index(record);
         }
         return batch;
     }
@@ -216,10 +222,14 @@ final class FileTransfers {
     }
 
     void selectAndSchedule(Activity activity, String batch, String target, String targetName) throws Exception {
+        selectAndSchedule(activity, batch, target, targetName, false);
+    }
+
+    void selectAndSchedule(Activity activity, String batch, String target, String targetName, boolean rack) throws Exception {
         if (target == null || target.isEmpty()) throw new IllegalArgumentException("Select an eligible device.");
         for (JSONObject row : batch(batch)) {
             if (!row.optString("state").equals("draft")) throw new IllegalStateException("This batch has already been submitted.");
-            row.put("target", target).put("targetName", targetName);
+            row.put("target", target).put("targetName", targetName).put("rackTrial", rack);
             update(row, "ready", "");
         }
         stoppedBatches.remove(batch);
@@ -236,7 +246,9 @@ final class FileTransfers {
         String state = row.optString("state");
         if (!TransferRules.canRetryOutgoing(state)) throw new IllegalStateException("This item cannot be retried.");
         // A new batch scope prevents re-sending its already-completed siblings.
-        String batch = UUID.randomUUID().toString(); row.put("batch", batch); update(row, "ready", "");
+        String batch = UUID.randomUUID().toString(); row.put("batch", batch);
+        TransferTelemetry.reset(row);
+        update(row, "ready", "");
         stoppedBatches.remove(batch);
         try { schedule(activity, batch); }
         catch (Exception error) { update(row, "failed", "Android did not schedule the transfer; Retry while Vox is visible."); throw error; }
@@ -278,6 +290,7 @@ final class FileTransfers {
                 if (stoppedBatches.containsKey(batch)) { update(row, "canceled", "Canceled by user or Android."); continue; }
                 if (!row.optString("state").equals("ready")) continue;
                 try {
+                    long prepareStart = android.os.SystemClock.elapsedRealtime();
                     update(row, "preparing", ""); progress.run();
                     Uri uri = Uri.parse(row.getString("source"));
                     File staged = stagedFile(row);
@@ -312,9 +325,10 @@ final class FileTransfers {
                     CountDownLatch completion = new CountDownLatch(1); completions.put(id, completion);
                     synchronized (sendBoundary) {
                         if (stoppedBatches.containsKey(batch)) { descriptor.close(); throw new InterruptedException("Canceled"); }
+                        row.put("prepareMs", android.os.SystemClock.elapsedRealtime() - prepareStart);
                         row.put("bytes", 0).put("lastProgress", System.currentTimeMillis()); update(row, "sending", ""); progress.run();
                         int fd = descriptor.detachFd(); descriptor.close();
-                        runtime().sendFile(id, row.getString("target"), row.getString("name"), row.optLong("size", -1), fd);
+                        runtime().sendFile(id, row.getString("target"), row.getString("name"), row.optLong("size", -1), fd, row.optBoolean("rackTrial"));
                     }
                     long started = System.currentTimeMillis();
                     while (!completion.await(1, TimeUnit.SECONDS)) {
@@ -364,7 +378,7 @@ final class FileTransfers {
                     return "{\"ok\":false,\"error\":\"Receiving is disabled or incoming storage is not ready\"}";
                 JSONObject row = find(id);
                 if (row == null) {
-                    if (history().size() >= MAX_RECORDS) return "{\"ok\":false,\"error\":\"Transfer history is full\"}";
+                    if (recordCount() >= MAX_RECORDS) return "{\"ok\":false,\"error\":\"Transfer history is full\"}";
                     row = new JSONObject().put("id", id).put("direction", "in").put("state", incomingState)
                             .put("created", System.currentTimeMillis()).put("name", TransferRules.safeName(event.optString("name")))
                             .put("spoolName", event.optString("spoolName", event.optString("name"))).put("size", event.optLong("size", -1))
@@ -380,17 +394,26 @@ final class FileTransfers {
                 JSONObject row = find(id);
                 if (row != null && !terminal(row.optString("state"))) {
                     long now = System.currentTimeMillis();
-                    // Throttle encrypted SQLite writes independently of native I/O buffer callbacks.
-                    if (now - row.optLong("lastProgress", 0) >= 500 || event.optLong("bytes") == event.optLong("total", -1)) {
-                        row.put("bytes", event.optLong("bytes")).put("lastProgress", now); save(row);
+                    long bytes = event.optLong("bytes");
+                    if ("out".equals(row.optString("direction"))) {
+                        if (!"sending".equals(row.optString("state"))) return "{\"ok\":true}";
+                        // A new diagnostic sample is not evidence of forward movement.
+                        if (bytes > row.optLong("bytes")) row.put("bytes", bytes).put("lastProgress", now);
+                        TransferTelemetry.sample(row, event, now);
+                        save(row);
+                    } else if (now - row.optLong("lastProgress", 0) >= 500 || bytes == event.optLong("total", -1)) {
+                        row.put("bytes", bytes).put("lastProgress", now); save(row);
                     }
                 }
             } else if (kind.equals("sent") || kind.equals("failed") || kind.equals("outgoing")) {
                 JSONObject row = find(id);
                 if (row != null && row.optString("state").equals("sending")) {
                     String outcome = event.optString("state");
+                    TransferTelemetry.sample(row, event, System.currentTimeMillis());
+                    if (event.has("bytes")) row.put("bytes", Math.max(row.optLong("bytes"), event.optLong("bytes")));
                     if (kind.equals("sent") || outcome.equals("accepted")) {
-                        row.put("bytes", row.optLong("size", row.optLong("bytes"))); update(row, "accepted", "Recipient accepted the file; this does not confirm its final save or opening.");
+                        if (row.optLong("size", -1) >= 0) row.put("bytes", row.optLong("size"));
+                        update(row, "accepted", "Recipient accepted the file; this does not confirm its final save or opening.");
                         stagedFile(row).delete();
                     } else update(row, outcome.equals("canceled") ? "canceled" : (event.optBoolean("uncertain") || outcome.equals("uncertain")) ? "uncertain" : "failed",
                             safeCategory(event.optString("errorCategory", event.optString("error"))));
@@ -519,16 +542,70 @@ final class FileTransfers {
         activity.startActivity(intent);
     }
 
-    List<JSONObject> history() {
+    private long recordCount() {
+        return android.database.DatabaseUtils.queryNumEntries(db, "transfers");
+    }
+    List<JSONObject> history() { return historyBefore(null); }
+    private List<JSONObject> historyBefore(Long cutoff) {
         synchronized (lock) {
             List<JSONObject> rows = new ArrayList<>();
-            try (Cursor cursor = db.rawQuery("SELECT payload FROM transfers ORDER BY updated DESC", null)) {
+            try (Cursor cursor = db.rawQuery(cutoff == null
+                    ? "SELECT payload FROM transfers ORDER BY updated DESC"
+                    : "SELECT payload FROM transfers WHERE updated < ? ORDER BY updated DESC",
+                    cutoff == null ? null : new String[]{Long.toString(cutoff)})) {
                 while (cursor.moveToNext()) rows.add(new JSONObject(new String(vault.open(cursor.getBlob(0)), StandardCharsets.UTF_8)));
             } catch (Exception e) { storageFailure = "Private transfer history is locked or unavailable. Unlock and reopen Vox; existing data is preserved."; throw new IllegalStateException(storageFailure, e); }
             return rows;
         }
     }
-    List<JSONObject> batch(String batch) { List<JSONObject> out = new ArrayList<>(); for (JSONObject row : history()) if (batch.equals(row.optString("batch"))) out.add(row); return out; }
+    private void index(JSONObject row) {
+        String id = row.optString("id"), batch = row.optString("batch");
+        if (!batch.isEmpty() && "out".equals(row.optString("direction"))) batchById.put(id, batch);
+        else batchById.remove(id);
+    }
+
+    List<JSONObject> batch(String batch) {
+        List<JSONObject> out = new ArrayList<>();
+        if (batch == null || batch.isEmpty()) return out;
+        synchronized (lock) {
+            if (storageFailure != null) throw new IllegalStateException(storageFailure);
+            for (java.util.Map.Entry<String, String> entry : batchById.entrySet()) {
+                if (!batch.equals(entry.getValue())) continue;
+                JSONObject row = find(entry.getKey());
+                if (row != null && batch.equals(row.optString("batch"))) out.add(row);
+            }
+        }
+        return out;
+    }
+
+    // Screen-scoped, never used as the source of a retry, save or receipt decision.
+    static final class HistoryPage {
+        private final java.util.Map<String, byte[]> encrypted = new java.util.HashMap<>();
+        private final java.util.Map<String, JSONObject> rows = new java.util.HashMap<>();
+    }
+
+    List<JSONObject> recent(HistoryPage page) {
+        List<JSONObject> result = new ArrayList<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        synchronized (lock) {
+            try (Cursor cursor = db.rawQuery("SELECT id,payload FROM transfers ORDER BY updated DESC LIMIT 101", null)) {
+                while (cursor.moveToNext()) {
+                    String id = cursor.getString(0);
+                    byte[] payload = cursor.getBlob(1);
+                    if (!java.util.Arrays.equals(page.encrypted.get(id), payload)) {
+                        JSONObject row = new JSONObject(new String(vault.open(payload), StandardCharsets.UTF_8));
+                        page.rows.put(id, row);
+                        page.encrypted.put(id, payload);
+                    }
+                    seen.add(id);
+                    result.add(page.rows.get(id));
+                }
+                page.encrypted.keySet().retainAll(seen);
+                page.rows.keySet().retainAll(seen);
+            } catch (Exception e) { throw new IllegalStateException("Private transfer history is unavailable.", e); }
+        }
+        return result;
+    }
     JSONObject find(String id) {
         synchronized (lock) {
             try (Cursor cursor = db.rawQuery("SELECT payload FROM transfers WHERE id=?", new String[]{id})) {
@@ -542,6 +619,8 @@ final class FileTransfers {
             byte[] payload = vault.seal(row.toString().getBytes(StandardCharsets.UTF_8));
             db.execSQL("INSERT OR REPLACE INTO transfers(id,direction,state,updated,payload) VALUES(?,?,?,?,?)",
                     new Object[]{row.getString("id"), row.getString("direction"), row.getString("state"), now, payload});
+            if (!db.inTransaction()) index(row);
+            revision++;
         }
     }
     private void update(JSONObject row, String state, String detail) {
@@ -565,16 +644,22 @@ final class FileTransfers {
         if (available() < TransferRules.FREE_RESERVE || used() >= TransferRules.MAX_STAGING || (size > 0 && (size > TransferRules.MAX_STAGING - used() || size > available() - TransferRules.FREE_RESERVE)))
             throw new IllegalStateException("Not enough private staging space (2 GiB combined budget and 256 MiB free reserve).");
     }
+    private void deleteRecord(String id) {
+        db.delete("transfers", "id=?", new String[]{id});
+        batchById.remove(id);
+        revision++;
+    }
+
     private void cleanup() {
         long cutoff = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(7);
         long historyCutoff = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(30);
         File[] files = root.listFiles(); if (files == null) return;
         for (File file : files) if (file.getName().endsWith(".partial") && file.lastModified() < cutoff) file.delete();
-        for (JSONObject row : history()) {
+        for (JSONObject row : historyBefore(cutoff)) {
             if (row.optLong("updated") < cutoff && (row.optString("state").equals("failed") || row.optString("state").equals("canceled"))) stagedFile(row).delete();
             if (row.optLong("updated") < historyCutoff && (row.optString("direction").equals("out") && terminal(row.optString("state"))
                     || row.optString("direction").equals("in") && row.optString("state").equals("saved") && !receivedFile(row.optString("id")).isFile())) {
-                synchronized (lock) { db.delete("transfers", "id=?", new String[]{row.optString("id")}); }
+                synchronized (lock) { deleteRecord(row.optString("id")); }
             }
         }
     }
@@ -585,7 +670,7 @@ final class FileTransfers {
                 // Private completed files and incomplete exports keep their actionable record.
                 if (row.optString("direction").equals("out") && terminal(state)
                         || row.optString("direction").equals("in") && state.equals("saved") && !receivedFile(row.optString("id")).isFile()) {
-                    stagedFile(row).delete(); db.delete("transfers", "id=?", new String[]{row.optString("id")});
+                    stagedFile(row).delete(); deleteRecord(row.optString("id"));
                 }
             }
         }

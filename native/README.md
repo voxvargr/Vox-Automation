@@ -1,5 +1,16 @@
 # Embedded transport
 
+In 0.10.0-alpha5 the pinned source is v1.106.7. SendFileWithRecovery adds
+an optional per-batch test selected in Android. The default leaves the
+upstream stack unchanged. In trial mode the node's gVisor TCP option is set
+before PushFile and reset on return. New sockets created in that interval
+can retain RACK. Idle PeerAPI connections are closed at each boundary to
+avoid reusing the previous mode. Recheck the pinned zero default and option
+semantics before the next upgrade. An explicit environment override prevents
+the trial. The sampler reads the selected peer's route and node-wide TCP
+retransmits off the body reader, then joins before terminal delivery.
+See [the test procedure](../docs/taildrop.md).
+
 This is a real tsnet Go bridge bound into the existing Vox application, without a
 VpnService, standalone Tailscale daemon, system routes, or a public/LAN listener.
 All notification HTTP sockets belong to tsnet on private tailnet TCP port 8765.
@@ -26,7 +37,7 @@ Bash, curl, tar, and sha256sum are required. The Linux script is provided for
 reproducibility; Windows is the validated host. macOS and ARM build hosts are
 not supported by this pinned bootstrap.
 
-Pins: Tailscale v1.104.7; stock Go 1.27.4; x/mobile
+Pins: Tailscale v1.106.7; stock Go 1.27.4; x/mobile
 v0.0.0-20240806205939-81131f6468ab. The tools are installed within this module's
 locked dependency graph because the old x/mobile standalone tool graph selects
 x/tools incompatible with Go 1.27. No `tailscale_go` tag is used with stock Go.
@@ -124,7 +135,7 @@ is rejected rather than selecting another authentication method.
 
 ## Narrow version-pinned Taildrop adapter
 
-`patches/apply.py` restores these changes against the authenticated v1.104.7
+`patches/apply.py` restores these changes against the authenticated v1.106.7
 source. It fails on unexpected source context. Upstream source remains generated
 under ignored `upstream/`; the patch inputs and tests are reviewable here.
 
@@ -162,7 +173,7 @@ durable callback failure. They do not prove enrollment, stock-client Taildrop
 interoperability, vendor screen-off behavior, or real network switching; those
 require the documented device/tailnet checks.
 
-Upstream references: https://github.com/tailscale/tailscale/tree/v1.104.7,
+Upstream references: https://github.com/tailscale/tailscale/tree/v1.106.7,
 https://github.com/tailscale/tailscale-android, https://go.dev/dl/.
 Upstream Tailscale is BSD-3-Clause; retain its LICENSE and AUTHORS in the bundled
 third-party notices alongside the dependency notices generated for releases.

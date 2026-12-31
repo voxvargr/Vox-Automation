@@ -19,4 +19,7 @@
     <string name="vpn_private_dns_channel_name">VPN Private DNS</string>
     <string name="vpn_private_dns_notification_title">VPN Private DNS monitor</string>
     <string name="vpn_private_dns_notification_text">Toggling Private DNS around VPN connections</string>
+    <string name="taildrop_rack_trial">Test RACK recovery for this batch</string>
+    <string name="taildrop_rack_detail">May help when packets arrive out of order. Can slow down on packet loss. Applies to new Vox TCP connections opened during this send.</string>
+    <string name="taildrop_stats_detail">Speed measures file reads during upload. TCP retransmissions include other Vox traffic during this send.</string>
 </resources>

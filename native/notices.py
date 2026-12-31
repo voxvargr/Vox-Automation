@@ -20,7 +20,7 @@ while remaining:
             modules[module["Path"]] = (module.get("Version", ""), Path(location))
 
 sections = ["Vox Automation embedded transport - third-party notices\n\n"
-            "Tailscale v1.104.7, stock Go 1.27.4, x/mobile 81131f6468ab.\n"
+            "Tailscale v1.106.7, stock Go 1.27.4, x/mobile 81131f6468ab.\n"
             "Licenses below are collected from modules in the Android arm64 production dependency graph.\n"
             "Android arm/386/amd64 use the same module licenses. Tailscale includes the reviewable Vox adapter.\n"]
 go_root = Path(subprocess.check_output(["go", "env", "GOROOT"], text=True).strip())

@@ -72,6 +72,7 @@ func (s *stateStore) WriteState(k ipn.StateKey, b []byte) error {
 }
 
 type Node struct {
+	sendMode         sync.RWMutex
 	mu               sync.Mutex
 	dir, name        string
 	state            State
@@ -333,7 +334,7 @@ func (n *Node) status() map[string]any {
 	err := n.startErr
 	name := n.name
 	n.mu.Unlock()
-	out := map[string]any{"state": "Starting", "connected": false, "name": name, "nodeId": "", "version": "1.104.7", "receiveDefaultOff": true, "notificationPort": 8765}
+	out := map[string]any{"state": "Starting", "connected": false, "name": name, "nodeId": "", "version": "1.106.7", "receiveDefaultOff": true, "notificationPort": 8765}
 	if closed {
 		out["state"] = "Stopped"
 		return out
@@ -984,6 +985,11 @@ func (n *Node) Cancel(id string) {
 	n.cancelMu.Unlock()
 }
 func (n *Node) SendFile(id, target, name string, size int64, ownedFD int) {
+	n.SendFileWithRecovery(id, target, name, size, ownedFD, false)
+}
+
+// SendFileWithRecovery uses a fresh PeerAPI connection for an explicit RACK trial.
+func (n *Node) SendFileWithRecovery(id, target, name string, size int64, ownedFD int, rack bool) {
 	f := os.NewFile(uintptr(ownedFD), "vox-outgoing")
 	if f == nil {
 		n.outgoing(id, "failed", 0, errors.New("invalid source descriptor"))
@@ -1015,38 +1021,37 @@ func (n *Node) SendFile(id, target, name string, size int64, ownedFD int) {
 			n.outgoing(id, "failed", 0, e)
 			return
 		}
-		reader := &progressReader{r: f, emit: func(b int64) {
-			n.emit("progress", map[string]any{"id": id, "bytes": b, "total": size, "direction": "outgoing"})
-		}}
-		e = lc.PushFile(ctx, stableNodeID(target), size, name, reader)
+		restore, err := n.beginSendMode(s, rack)
+		if err != nil {
+			n.outgoing(id, "failed", 0, err)
+			return
+		}
+		reader := &progressReader{r: f}
+		stats := newSendStats(s, lc, target)
+		stopStats := stats.monitor(ctx, reader, func(event map[string]any) {
+			event["id"], event["total"], event["direction"] = id, size, "outgoing"
+			n.emit("progress", event)
+		})
+		func() {
+			defer restore()
+			e = lc.PushFile(ctx, stableNodeID(target), size, name, reader)
+		}()
+		ended := time.Now()
+		stopStats()
+		sent := reader.bytes.Load()
 		state := "accepted"
 		if e != nil {
 			state = "uncertain"
 			if errors.Is(ctx.Err(), context.Canceled) {
 				state = "canceled"
-			} else if reader.bytes == 0 {
+			} else if sent == 0 {
 				state = "failed"
 			}
 		}
-		n.outgoing(id, state, reader.bytes, e)
+		event := stats.sample(ctx, ended, sent, true)
+		event["id"], event["state"], event["errorCategory"] = id, state, errorCategory(e)
+		n.emit("outgoing", event)
 	}()
-}
-
-type progressReader struct {
-	r     io.Reader
-	bytes int64
-	last  time.Time
-	emit  func(int64)
-}
-
-func (p *progressReader) Read(b []byte) (int, error) {
-	n, e := p.r.Read(b)
-	p.bytes += int64(n)
-	if time.Since(p.last) > 500*time.Millisecond || e != nil {
-		p.last = time.Now()
-		p.emit(p.bytes)
-	}
-	return n, e
 }
 func (n *Node) outgoing(id, state string, bytes int64, e error) {
 	n.emit("outgoing", map[string]any{"id": id, "state": state, "bytes": bytes, "errorCategory": errorCategory(e)})

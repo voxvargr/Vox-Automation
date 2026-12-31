@@ -288,7 +288,7 @@ final class ForwardRuntime implements Forwarding.Transport {
             return "{\"ok\":false,\"error\":\"connection_unavailable\"}";
         }
     }
-    void sendFile(String id, String target, String name, long size, int ownedFd) throws Exception {
+    void sendFile(String id, String target, String name, long size, int ownedFd, boolean rack) throws Exception {
         NativeTransport current;
         try {
             current = owner.submit(() -> node).get(30, TimeUnit.SECONDS);
@@ -301,7 +301,7 @@ final class ForwardRuntime implements Forwarding.Transport {
             throw new IllegalStateException("not_connected");
         }
         try {
-            current.sendFile(id, target, name, size, ownedFd);
+            current.sendFile(id, target, name, size, ownedFd, rack);
         } catch (RuntimeException | LinkageError failure) {
             android.os.ParcelFileDescriptor.adoptFd(ownedFd).close();
             throw failure;

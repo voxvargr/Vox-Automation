@@ -26,10 +26,10 @@ export ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-$ANDROID_HOME/ndk/28.2.13676358}"
 [[ -d "$ANDROID_NDK_HOME" ]] || { echo 'Install NDK 28.2.13676358' >&2; exit 1; }
 grep -Eq '^Pkg\.Revision[[:space:]]*=[[:space:]]*28\.2\.13676358[[:space:]]*$' "$ANDROID_NDK_HOME/source.properties" || { echo 'ANDROID_NDK_HOME must point to NDK 28.2.13676358' >&2; exit 1; }
 mkdir -p "$GOBIN" upstream/tailscale
-metadata="$(go mod download -json tailscale.com@v1.104.7)"
+metadata="$(go mod download -json tailscale.com@v1.106.7)"
 upstream_dir="$(printf '%s' "$metadata" | python3 -c 'import json,sys;d=json.load(sys.stdin);assert not d.get("Error"),d;print(d["Dir"])')"
 upstream_sum="$(printf '%s' "$metadata" | python3 -c 'import json,sys;print(json.load(sys.stdin)["Sum"])')"
-python3 prepare_upstream.py "$upstream_dir" v1.104.7 "$upstream_sum"
+python3 prepare_upstream.py "$upstream_dir" v1.106.7 "$upstream_sum"
 for file in feature/taildrop/{ext,peerapi,send,fileops_fs}.go; do cp "$upstream_dir/$file" "upstream/tailscale/$file"; chmod u+w "upstream/tailscale/$file"; done
 python3 patches/apply.py
 go mod tidy

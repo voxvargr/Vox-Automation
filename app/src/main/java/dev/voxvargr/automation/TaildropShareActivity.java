@@ -35,10 +35,14 @@ public final class TaildropShareActivity extends Activity {
     private String screen;
     private boolean loading;
     private boolean resumed;
+    private boolean rackTrial;
+    private long renderedRevision = -1;
+    private final FileTransfers.HistoryPage recent = new FileTransfers.HistoryPage();
     private final Runnable refresh = new Runnable() {
         @Override public void run() {
             if (!resumed) return;
-            if (!loading && (FileTransfers.ACTION_HISTORY.equals(screen) || (batch != null && hasSubmittedBatch()))) render();
+            if (!loading && transfers != null && renderedRevision != transfers.revision()
+                    && (FileTransfers.ACTION_HISTORY.equals(screen) || batch != null)) render();
             handler.postDelayed(this, 1200);
         }
     };
@@ -50,7 +54,7 @@ public final class TaildropShareActivity extends Activity {
         setTitle("Vox — Send via Taildrop");
         if (state != null) {
             batch = state.getString("batch"); destination = state.getString("destination"); destinationName = state.getString("destinationName");
-            saveItem = state.getString("saveItem"); screen = state.getString("screen");
+            saveItem = state.getString("saveItem"); screen = state.getString("screen"); rackTrial = state.getBoolean("rackTrial");
             render();
             if (batch != null && transfers.batch(batch).isEmpty() && (Intent.ACTION_SEND.equals(getIntent().getAction()) || Intent.ACTION_SEND_MULTIPLE.equals(getIntent().getAction()))) importShare(getIntent());
         } else acceptIntent(getIntent());
@@ -58,14 +62,14 @@ public final class TaildropShareActivity extends Activity {
     @Override protected void onNewIntent(Intent intent) { super.onNewIntent(intent); setIntent(intent); acceptIntent(intent); }
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putString("batch", batch); state.putString("destination", destination); state.putString("destinationName", destinationName);
-        state.putString("saveItem", saveItem); state.putString("screen", screen); super.onSaveInstanceState(state);
+        state.putString("saveItem", saveItem); state.putString("screen", screen); state.putBoolean("rackTrial", rackTrial); super.onSaveInstanceState(state);
     }
     @Override protected void onResume() { super.onResume(); resumed = true; handler.removeCallbacks(refresh); handler.postDelayed(refresh, 1200); }
     @Override protected void onPause() { resumed = false; handler.removeCallbacks(refresh); super.onPause(); }
 
     private void acceptIntent(Intent intent) {
         batch = null; destination = null; destinationName = null; loading = false;
-        screen = intent.getAction();
+        screen = intent.getAction(); rackTrial = false;
         if (FileTransfers.ACTION_HISTORY.equals(screen) || FileTransfers.ACTION_STORAGE.equals(screen)) { render(); return; }
         if (Intent.ACTION_SEND.equals(screen) || Intent.ACTION_SEND_MULTIPLE.equals(screen)) { batch = UUID.randomUUID().toString(); importShare(intent); return; }
         screen = FileTransfers.ACTION_PICK; render(); pickFiles();
@@ -102,6 +106,7 @@ public final class TaildropShareActivity extends Activity {
 
     private void render() {
         if (isFinishing() || transfers == null) return;
+        renderedRevision = transfers.revision();
         try {
         ScrollView scroll = new ScrollView(this); content = new LinearLayout(this); content.setOrientation(LinearLayout.VERTICAL); content.setPadding(28, 24, 28, 24); scroll.addView(content); setContentView(scroll);
         content.setBackgroundColor(0xff10171c);
@@ -112,33 +117,36 @@ public final class TaildropShareActivity extends Activity {
         text("Choose files and an eligible Tailscale device, then Send. Receiving and notification forwarding settings are independent.", 15);
         if (Build.VERSION.SDK_INT < 26) { text("Embedded Taildrop requires Android 8 or newer.", 17); return; }
         if (loading) { text("Reading selected file information…", 17); return; }
-        if (batch == null || transfers.batch(batch).isEmpty()) { button("Choose files", this::pickFiles); return; }
         List<JSONObject> files = transfers.batch(batch);
-        boolean submitted = hasSubmittedBatch();
+        if (files.isEmpty()) { button("Choose files", this::pickFiles); return; }
+        boolean submitted = files.stream().anyMatch(row -> !"draft".equals(row.optString("state")));
         for (JSONObject row : files) text(row.optString("name") + " · " + size(row.optLong("size", -1)) + (submitted ? "\n" + describe(row) : ""), 16);
         if (submitted) {
+            text(getString(R.string.taildrop_stats_detail), 14);
             button("Cancel unfinished files", () -> { transfers.cancelBatch(batch); render(); });
             button("File transfer history", () -> { screen = FileTransfers.ACTION_HISTORY; render(); });
         } else {
             text(destination == null ? "No destination selected" : "Destination: " + destinationName, 17);
             button("Choose eligible device", this::pickTarget);
+            android.widget.CheckBox trial = new android.widget.CheckBox(this);
+            trial.setText(R.string.taildrop_rack_trial);
+            trial.setTextColor(0xfff4f7f8);
+            trial.setMinHeight(Math.round(48 * getResources().getDisplayMetrics().density));
+            trial.setChecked(rackTrial);
+            trial.setOnCheckedChangeListener((button, checked) -> rackTrial = checked);
+            content.addView(trial);
+            text(getString(R.string.taildrop_rack_detail), 14);
             button("Send", () -> {
                 if (destination == null) { error("Choose an eligible Taildrop device first."); return; }
-                try { transfers.selectAndSchedule(this, batch, destination, destinationName); render(); }
+                try { transfers.selectAndSchedule(this, batch, destination, destinationName, rackTrial); render(); }
                 catch (Exception e) { error("Android could not start this transfer. Keep Vox visible, check sign-in, and try again."); }
             });
-            button("Choose different files", () -> { batch = null; pickFiles(); });
+            button("Choose different files", () -> { batch = null; rackTrial = false; pickFiles(); });
         }
         button("Tailscale sign-in and connection status", () -> startActivity(new Intent(this, MainActivity.class)));
         } catch (RuntimeException unavailable) {
             if (content != null) { content.removeAllViews(); text("Private transfer records are unavailable. Unlock and reopen Vox; existing data is preserved.", 18); }
         }
-    }
-
-    private boolean hasSubmittedBatch() {
-        if (batch == null) return false;
-        for (JSONObject row : transfers.batch(batch)) if (!row.optString("state").equals("draft")) return true;
-        return false;
     }
 
     private void pickTarget() {
@@ -222,9 +230,9 @@ public final class TaildropShareActivity extends Activity {
     private void history() {
         text("File transfer history", 22);
         text("Accepted means the recipient accepted a file, not that it opened or exported it. Uncertain uploads need a recipient check before Retry.", 15);
-        button("Send files", () -> { screen = FileTransfers.ACTION_PICK; batch = null; render(); pickFiles(); });
+        button("Send files", () -> { screen = FileTransfers.ACTION_PICK; batch = null; rackTrial = false; render(); pickFiles(); });
         button("Incoming destination", () -> { screen = FileTransfers.ACTION_STORAGE; render(); });
-        List<JSONObject> history = transfers.history();
+        List<JSONObject> history = transfers.recent(recent);
         if (history.isEmpty()) text("No file transfers yet.", 16);
         int shown = 0;
         for (JSONObject row : history) {
@@ -255,6 +263,7 @@ public final class TaildropShareActivity extends Activity {
 
     private static String describe(JSONObject row) {
         String progress = row.optString("state") + " · " + size(row.optLong("bytes", 0)) + " / " + size(row.optLong("size", -1));
+        progress += TransferTelemetry.describe(row, System.currentTimeMillis());
         if (!row.optString("targetName").isEmpty()) progress += " · " + row.optString("targetName");
         if (!row.optString("detail").isEmpty()) progress += "\n" + row.optString("detail");
         return progress;

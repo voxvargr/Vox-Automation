@@ -1,5 +1,34 @@
 # Taildrop files in Vox Automation
 
+## Compare upload speeds on 0.10.0-alpha5
+
+Use the same local file, phone, destination and Wi-Fi connection. Leave the
+standalone VPN off throughout a Vox send. Test once with **Test RACK recovery
+for this batch** off, then start a new share with it on. Each send is explicit.
+Wait for a final outcome before changing VPNs. Compare with the standalone app
+separately. A repeated share may produce another copy on the destination.
+
+* **Prep** includes any staging required for temporary URI access. **Send**
+  covers the native Taildrop call, including resume negotiation and response.
+  Speed is decimal MB/s from bytes read by the native sender, sampled during
+  upload. The final average includes response time. Resume checks and buffering
+  can make this differ from throughput on the wire. The final outcome is separate.
+* Route samples use only the chosen peer. **Direct**, **Peer relay** and
+  **DERP relay** describe the path reported by Tailscale. **Route unknown**
+  means the path was unavailable. A change between known routes is indicated.
+  The last sample cannot rule out short changes between samples.
+* **Vox TCP retransmissions** is the change in the embedded node's TCP counter
+  over that interval. Other Vox connections can contribute. This cannot by
+  itself prove actual loss. Missing counters show as unavailable.
+* Standard mode retains upstream recovery. RACK is an experiment for reordered
+  packets and can stall under burst loss. It applies to new TCP connections
+  opened by Vox while the file is being sent. Existing connections keep their
+  negotiated settings. After the trial, new connections use standard recovery.
+  Retrying the same item retains its choice. New shares default to standard.
+  No setting changes in the Android Tailscale app.
+* Speed, durations, route categories, mode and counters remain in the existing
+  encrypted transfer record. The readings add no addresses or file contents.
+
 Vox uses one persistent, private embedded Tailscale node. Android's VPN slot and
 the standalone Tailscale app are not required on either Vox phone. Ordinary
 internet access is required; Tailscale coordination and encrypted relay fallback
