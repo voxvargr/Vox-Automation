@@ -1,5 +1,12 @@
 VOX AUTOMATION - CODEX PROJECT HANDOFF
-CURRENT UPDATE - 2026-12-30, 0.10.0-alpha3 / code 41:
+CURRENT UPDATE - 2026-12-30, 0.10.0-alpha4 / code 42:
++plus AI now accepts authenticated HTTP only at http://127.0.0.1:8768/v1.
+First startup removes the old Vox adapter settings, key hashes, TLS identity
+and private trust caches. Select the model again and replace the Budgie API key.
+Other Vox settings, shared Keystore state and other apps are outside this reset.
+Read docs/plus-ai-adapter.md and docs/verification-plus-ai-alpha4.md.
+
+PREVIOUS UPDATE - 2026-12-30, 0.10.0-alpha3 / code 41:
 Budgie 2.5.0-beta.1+ supports authenticated HTTP on 127.0.0.1:8768/v1.
 Fresh setups require no root or certificate. Configured HTTPS stays selected
 on upgrade. Optional HTTPS supports public CA export for Android user trust.

@@ -2,26 +2,23 @@
 
 Purpose-built Android replacement for the user's remaining MacroDroid automations.
 
-## +plus AI local adapter (0.10.0-alpha3)
+## +plus AI local adapter (0.10.0-alpha4)
 
 [Budgie 2.5.0-beta.1](https://github.com/AIviary/Budgie/releases/tag/v2.5.0-beta.1)
-and later can use **+plus AI** on the same phone without root, certificates or
-a reboot. In Vox, choose **Connection on this phone → HTTP**, enable the adapter
-and open **Show Budgie setup**. Use `http://127.0.0.1:8768/v1`, the Vox client
-key and selected model for Custom (OpenAI-compatible) cleanup. Keep speech
-recognition offline. Only use HTTP while Vox reports it is listening.
+and later can use **+plus AI** through authenticated HTTP on the same phone.
+No root, certificate or reboot is needed. The adapter starts only on request.
 
-Configured HTTPS installations keep their settings. For optional HTTPS, Budgie
-can use this phone's public CA installed in Android Settings. The listener
-starts only on request and releases its model lease after 30 seconds idle.
+**Upgrading from alpha2 or alpha3 resets the Vox +plus AI adapter once.**
+Select an installed model again and create a new API key. Use **Show Budgie
+setup** to copy `http://127.0.0.1:8768/v1` and set Budgie's Custom server
+key. Keep speech recognition offline. Use cleanup only while Vox is listening.
+Other Vox settings and downloaded models stay intact.
+
 This integration requires Android 14+ and an installed +PLUS AI model.
-Other Vox features retain Android 12 support.
-
-See [setup, certificate trust and limits](docs/plus-ai-adapter.md) and
-[local verification and remaining phone tests](docs/verification-plus-ai-2026-12-30.md).
-Old transcript jobs are disabled without deleting saved recordings or results.
-The Windows transcript worker is retired; desktop AI Chat remains separate.
-The current APK is `VoxAutomation-0.10.0-alpha3-debug.apk`.
+Other Vox features retain Android 12 support. See the [setup and old trust
+removal guide](docs/plus-ai-adapter.md) and [upgrade verification](docs/verification-plus-ai-alpha4.md).
+Old transcript jobs remain disabled. Desktop AI Chat stays separate.
+The current APK is `VoxAutomation-0.10.0-alpha4-debug.apk`.
 
 ## Flash-a-holic preview (0.10.0-alpha1)
 

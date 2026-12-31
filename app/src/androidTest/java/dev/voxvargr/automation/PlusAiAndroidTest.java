@@ -16,47 +16,23 @@ import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.*;
-import java.util.zip.*;
+import java.nio.file.Files;
 import static org.junit.Assert.*;
 
 @RunWith(AndroidJUnit4.class)
 public final class PlusAiAndroidTest {
     private final Context context=ApplicationProvider.getApplicationContext();
-    @Test public void perInstallTlsAndModuleExportNeverContainPrivateKeys()throws Exception{
-        PlusAiTls tls=new PlusAiTls(context);assertNotNull(tls.serverContext());
-        File exported=tls.exportPublicCa();
-        assertTrue(exported.getName().endsWith(".crt"));
-        assertArrayEquals(tls.certificate().getEncoded(),read(new FileInputStream(exported)));
-        assertTrue(tls.certificate().getBasicConstraints()>=0);
-        String name=tls.certificateFileName();File module=tls.exportTrustModule();
-        boolean cert=false,service=false;
-        try(ZipFile zip=new ZipFile(module)){
-            java.util.Enumeration<? extends ZipEntry> files=zip.entries();while(files.hasMoreElements()){
-                ZipEntry entry=files.nextElement();assertFalse(entry.getName().contains("p12"));assertFalse(entry.getName().contains("password"));
-                String content=new String(read(zip.getInputStream(entry)),StandardCharsets.UTF_8);
-                assertFalse(content.contains("PRIVATE KEY"));
-                cert|=entry.getName().equals("system/etc/security/cacerts/"+name)&&content.contains("BEGIN CERTIFICATE");
-                service|=entry.getName().equals("service.sh")&&content.contains("nsenter")&&content.contains("while");
-            }
-        }assertTrue(cert);assertTrue(service);
-        // Public test artifact for the isolated emulator's explicit trust installation.
-        try(ZipFile zip=new ZipFile(module);InputStream in=zip.getInputStream(zip.getEntry("system/etc/security/cacerts/"+name));OutputStream out=new FileOutputStream(new File(context.getCacheDir(),"plus-ai-test-ca.0"))){copy(in,out);}
-    }
-    @Test public void httpUsesActualClientKeysWithoutCreatingOrReplacingTls()throws Exception{
+    @Test public void httpUsesActualClientKeysWithoutCreatingTls()throws Exception{
         PlusAiSettings settings=new PlusAiSettings(context);
-        String originalMode=settings.prefs().getString("transport",null),originalModel=settings.prefs().getString("model",null);
+        String originalModel=settings.prefs().getString("model",null);
         File identity=new File(context.getNoBackupFilesDir(),"plus-ai-tls/identity.p12");
-        boolean hadDirectory=PlusAiTls.hasIdentityDirectory(context);
-        long modified=identity.lastModified();
+        assertFalse(identity.exists());
         String key=settings.newKey("localhost-http-test");
         AtomicInteger calls=new AtomicInteger();
         try{
-            settings.prefs().edit().remove("transport").putString("model","fixture").commit();
-            assertEquals(PlusAiSettings.Transport.HTTPS,settings.transport());
-            settings.selectTransport(PlusAiSettings.Transport.HTTP);
             settings.selectModel("fixture");
             PlusAiSettings restored=new PlusAiSettings(context);
-            assertEquals(PlusAiSettings.Transport.HTTP,restored.transport());
+            assertEquals("fixture",restored.model());
             assertTrue(restored.authorized("Bearer "+key));
             PlusAiEngine engine=new PlusAiEngine(new PlusAiEngine.Backend(){
                 public JSONObject generate(PlusAiProtocol.Request request,String cpu)throws Exception{
@@ -64,7 +40,7 @@ public final class PlusAiAndroidTest {
                 }
                 public boolean release(){return true;}
             });
-            try(PlusAiServer server=restored.transport().listen(context,restored,engine)){
+            try(PlusAiServer server=new PlusAiServer(PlusAiSettings.PORT,restored,engine)){
                 server.start();
                 assertEquals(8768,server.port());
                 try(java.net.ServerSocket duplicate=new java.net.ServerSocket()){
@@ -79,14 +55,23 @@ public final class PlusAiAndroidTest {
                 assertTrue(cleanup(key).startsWith("HTTP/1.1 401 "));
                 assertEquals(1,calls.get());
             }
+            for(int i=0;i<25;i++){
+                PlusAiEngine idle=new PlusAiEngine(new PlusAiEngine.Backend(){
+                    public JSONObject generate(PlusAiProtocol.Request request,String backend){throw new AssertionError();}
+                    public boolean release(){return true;}
+                });
+                try(PlusAiServer next=new PlusAiServer(PlusAiSettings.PORT,restored,idle)){
+                    next.start();
+                    assertTrue(cleanup(key).startsWith("HTTP/1.1 401 "));
+                }
+            }
             try(java.net.ServerSocket replacement=new java.net.ServerSocket()){
                 replacement.setReuseAddress(true);
                 replacement.bind(new java.net.InetSocketAddress("127.0.0.1",8768));
             }
-            assertEquals(hadDirectory,PlusAiTls.hasIdentityDirectory(context));
-            assertEquals(modified,identity.lastModified());
+            assertFalse(identity.exists());
         }finally{
-            settings.prefs().edit().putString("transport",originalMode).putString("model",originalModel).commit();
+            settings.prefs().edit().putString("model",originalModel).commit();
         }
     }
     private String cleanup(String key)throws IOException{
@@ -113,12 +98,65 @@ public final class PlusAiAndroidTest {
         String replacement=settings.newKey("fixture-a");assertFalse(settings.authorized("Bearer "+a));assertTrue(settings.authorized("Bearer "+replacement));assertTrue(settings.authorized("Bearer "+b));
         settings.revokeAll();assertFalse(settings.authorized("Bearer "+b));
     }
-    @Test public void rootInstallerRequiresVerifiedStagingAndReportsConflicts()throws Exception{
-        java.util.concurrent.atomic.AtomicReference<String> command=new java.util.concurrent.atomic.AtomicReference<>();
-        String result=PlusAiRootTrust.install(context,(script,timeout)->{command.set(script);return new RootShell.ShellResult(true,0,"VoxTrust:staged");});
-        assertTrue(result.contains("Reboot manually"));assertTrue(command.get().contains("sha256sum"));assertTrue(command.get().contains("ksud module install"));
-        for(RootShell.ShellResult outcome:new RootShell.ShellResult[]{new RootShell.ShellResult(true,0,"generic success"),new RootShell.ShellResult(false,112,""),new RootShell.ShellResult(false,-1,"")}){
-            try{PlusAiRootTrust.install(context,(script,timeout)->outcome);fail("Unverified stage must not be accepted");}catch(IOException expected){}
+    @Test public void legacyResetIsScopedAndKeepsReplacementKeysOnRetry()throws Exception{
+        PlusAiSettings current=new PlusAiSettings(context);
+        SharedPreferences prefs=current.prefs();
+        assertTrue(PlusAiLegacyCleanup.complete(prefs));
+        SecureVault vault=new SecureVault(context);
+        File storage=context.getNoBackupFilesDir();
+        File secure=new File(storage,"secure");
+        File identity=new File(storage,"plus-ai-tls");
+        assertTrue(identity.isDirectory() || identity.mkdir());
+        byte[] unrelated="preserve encrypted record".getBytes(StandardCharsets.UTF_8);
+        vault.write("plus-ai-unrelated-fixture",unrelated);
+        File unrelatedFile=new File(identity,"other-file");
+        Files.write(unrelatedFile.toPath(),unrelated);
+        java.util.Map<String,?> automation=AutomationPrefs.get(context).getAll();
+        String priorModel=prefs.getString("model",null);
+        String priorBackend=prefs.getString("backend",null);
+        try{
+            String oldKey=current.newKey("old-test-client");
+            Files.move(new File(secure,"plus-ai-http-clients").toPath(),new File(secure,"plus-ai-clients").toPath());
+            context.getSharedPreferences("plus-ai",0).edit().putString("transport","HTTPS")
+                    .putString("model","legacy").putString("backend","gpu").commit();
+            prefs.edit().clear().commit();
+            assertEquals("",current.model());
+            assertEquals("cpu",current.backend());
+            assertFalse(current.authorized("Bearer "+oldKey));
+            File[] targets={new File(secure,"plus-ai-clients.new"),new File(secure,"plus-ai-clients.bak"),
+                    new File(secure,"plus-ai-tls-password"),new File(secure,"plus-ai-tls-password.new"),
+                    new File(secure,"plus-ai-tls-password.bak"),new File(identity,"identity.p12"),
+                    new File(identity,"identity.partial"),new File(context.getCacheDir(),"vox-plus-ai-local-ca.crt")};
+            for(File f:targets)Files.write(f.toPath(),unrelated);
+            // A nonempty directory in place of an expected file must survive and trigger a retry.
+            File blocked=new File(context.getCacheDir(),"vox-plus-ai-local-trust.zip");
+            assertTrue(blocked.mkdir());
+            File occupant=new File(blocked,"keep");
+            Files.write(occupant.toPath(),unrelated);
+            PlusAiLegacyCleanup.run(context);
+            assertFalse(PlusAiLegacyCleanup.complete(prefs));
+            assertTrue(occupant.exists());
+            assertFalse(new File(secure,"plus-ai-clients").exists());
+            String replacement=current.newKey("replacement-test");
+            current.selectModel("new-model");
+            Files.delete(occupant.toPath());
+            Files.delete(blocked.toPath());
+            PlusAiLegacyCleanup.run(context);
+            assertTrue(PlusAiLegacyCleanup.complete(prefs));
+            PlusAiLegacyCleanup.run(context);
+            for(File f:targets)assertFalse(f.getName(),f.exists());
+            assertTrue(context.getSharedPreferences("plus-ai",0).getAll().isEmpty());
+            assertEquals("new-model",new PlusAiSettings(context).model());
+            assertTrue(new PlusAiSettings(context).authorized("Bearer "+replacement));
+            assertFalse(current.authorized("Bearer "+oldKey));
+            assertEquals(automation,AutomationPrefs.get(context).getAll());
+            assertArrayEquals(unrelated,vault.read("plus-ai-unrelated-fixture"));
+            assertArrayEquals(unrelated,Files.readAllBytes(unrelatedFile.toPath()));
+        }finally{
+            current.revokeAll();
+            vault.delete("plus-ai-unrelated-fixture");
+            Files.deleteIfExists(unrelatedFile.toPath());
+            prefs.edit().putString("model",priorModel).putString("backend",priorBackend).commit();
         }
     }
     @Test public void realThirtySecondDeadlineReleasesOnlyAfterLastJobCompletes()throws Exception{
@@ -151,10 +189,10 @@ public final class PlusAiAndroidTest {
         Activity screen=instrumentation.startActivitySync(new Intent(context,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         try{instrumentation.runOnMainSync(()->{
             java.util.List<String> text=new java.util.ArrayList<>();collect(screen.getWindow().getDecorView(),text);
+            assertTrue(text.stream().anyMatch(t->t.contains(PlusAiSettings.BASE)));
+            assertFalse(text.stream().anyMatch(t->t.contains("HTTPS trust") || t.contains("HTTPS certificate") || t.contains("Connection on this phone")));
             assertTrue(text.toString(),text.stream().anyMatch(t->t.startsWith("+plus AI ")));assertFalse(text.stream().anyMatch(t->t.startsWith("Call transcripts ")));
         });}finally{instrumentation.runOnMainSync(screen::finish);}
     }
     private static void collect(View view,java.util.List<String> text){if(view instanceof TextView)text.add(((TextView)view).getText().toString());if(view instanceof ViewGroup){ViewGroup group=(ViewGroup)view;for(int i=0;i<group.getChildCount();i++)collect(group.getChildAt(i),text);}}
-    private static byte[] read(InputStream input)throws IOException{try(InputStream in=input;ByteArrayOutputStream out=new ByteArrayOutputStream()){copy(in,out);return out.toByteArray();}}
-    private static void copy(InputStream in,OutputStream out)throws IOException{byte[] buffer=new byte[8192];int count;while((count=in.read(buffer))!=-1)out.write(buffer,0,count);}
 }

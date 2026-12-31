@@ -156,7 +156,7 @@
 
         <service android:name=".PlusAiService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="User-enabled authenticated loopback HTTP or HTTPS API for on-device language models used by approved local applications" />
+                android:value="User-enabled authenticated loopback HTTP API for on-device language models used by approved local applications" />
         </service>
         <provider
             android:name=".TransferFileProvider"

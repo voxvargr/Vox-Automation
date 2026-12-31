@@ -30,22 +30,20 @@ public final class PlusAiService extends Service {
         if(!previousReleased()){last="Adapter off; previous provider operation still owns its lease";stopSelf();return;}
         active=this;
         PlusAiSettings settings=new PlusAiSettings(this);
-        PlusAiSettings.Transport transport=settings.transport();
-        last="Starting local "+transport+" adapter";
+        last="Starting local HTTP adapter";
         Thread start=new Thread(()->{
             PlusAiEngine created=null;
             try{
                 PlusAiAndroidBackend.trusted(this);
                 if(settings.model().isEmpty())throw new IllegalStateException();
                 created=new PlusAiEngine(new PlusAiAndroidBackend(this));
-                PlusAiServer made=transport.listen(this,settings,created);
-                synchronized(this){if(stopped){made.close();return;}engine=created;server=made;made.start();last="Listening only on "+transport.base();}
+                PlusAiServer made=new PlusAiServer(PlusAiSettings.PORT,settings,created);
+                synchronized(this){if(stopped){made.close();return;}engine=created;server=made;made.start();last="Listening only on "+PlusAiSettings.BASE;}
             }catch(Exception unavailable){
                 if(created!=null)created.close();
                 synchronized(this){
                     if(stopped)return;
-                    last=transport+" adapter could not start. Check provider permission, model and port "+PlusAiSettings.PORT+"."
-                            +(transport==PlusAiSettings.Transport.HTTPS?" Also check the HTTPS identity.":"");
+                    last="HTTP adapter could not start. Check provider permission, model and port "+PlusAiSettings.PORT+".";
                     stopSelf();
                 }
             }

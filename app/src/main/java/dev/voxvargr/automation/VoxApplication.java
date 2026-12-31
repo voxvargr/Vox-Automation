@@ -9,6 +9,7 @@ public final class VoxApplication extends Application {
         super.onCreate();
         OngoingNotification.initialize(this);
         TranscriptRetirement.apply(this);
+        PlusAiLegacyCleanup.run(this);
         if (!AutomationPrefs.get(this).contains(Forwarding.NODE_NAME)) {
             String name = ("vox-" + android.os.Build.MODEL)
                               .toLowerCase(java.util.Locale.ROOT)

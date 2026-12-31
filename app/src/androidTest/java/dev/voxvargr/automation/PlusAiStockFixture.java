@@ -32,10 +32,9 @@ public final class PlusAiStockFixture {
             public String backend(){return "cpu";}
         };
         File ready=new File(context.getCacheDir(),"plus-stock-ready.txt");
-        PlusAiSettings.Transport mode=PlusAiSettings.Transport.valueOf(InstrumentationRegistry.getArguments().getString("stock_transport","HTTPS"));
         boolean audio="true".equals(InstrumentationRegistry.getArguments().getString("stock_audio_fixture"));
-        try(PlusAiServer server=mode.listen(context,configuration,engine);
-                StockAudioFixtureProxy proxy=audio?new StockAudioFixtureProxy(context,mode):null){
+        try(PlusAiServer server=new PlusAiServer(PlusAiSettings.PORT,configuration,engine);
+                StockAudioFixtureProxy proxy=audio?new StockAudioFixtureProxy():null){
             server.start();try(FileOutputStream out=new FileOutputStream(ready)){out.write("Synthetic fixture listening; not real inference".getBytes(StandardCharsets.UTF_8));}
             finish.await(4,TimeUnit.MINUTES);
             // Leave time for the HTTP result to reach the original client.

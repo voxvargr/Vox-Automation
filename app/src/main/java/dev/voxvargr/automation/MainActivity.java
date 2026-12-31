@@ -211,10 +211,6 @@ public final class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == PlusAiPanel.EXPORT) {
-            if (plusAiPanel != null) plusAiPanel.documentResult(resultCode, data);
-            return;
-        }
         if (requestCode != REQUEST_IMPORT_SETTINGS
                 || resultCode != RESULT_OK
                 || data == null

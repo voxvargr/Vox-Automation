@@ -5,10 +5,9 @@ import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.*;
-import javax.net.ssl.*;
 import org.json.*;
 
-/** One explicit loopback transport. Both use the same authenticated, bounded request handler. */
+/** Authenticated loopback HTTP only. One bounded request per connection. */
 final class PlusAiServer implements AutoCloseable {
     interface Configuration {
         boolean authorized(String header)throws Exception;
@@ -16,37 +15,35 @@ final class PlusAiServer implements AutoCloseable {
         String backend();
     }
     private final ServerSocket listener;
+    private final Thread acceptThread;
     private final Configuration configuration;
     private final PlusAiEngine engine;
     private final ThreadPoolExecutor clients;
     private final Set<Socket> sockets=ConcurrentHashMap.newKeySet();
     private volatile boolean closed;
-    static PlusAiServer http(int port,Configuration configuration,PlusAiEngine engine)throws IOException{
-        return new PlusAiServer(new ServerSocket(),port,configuration,engine);
-    }
-    static PlusAiServer https(SSLContext ssl,int port,Configuration configuration,PlusAiEngine engine)throws IOException{
-        SSLServerSocket socket=(SSLServerSocket)ssl.getServerSocketFactory().createServerSocket();
-        socket.setEnabledProtocols(Arrays.stream(socket.getSupportedProtocols()).filter(p->p.equals("TLSv1.2")||p.equals("TLSv1.3")).toArray(String[]::new));
-        return new PlusAiServer(socket,port,configuration,engine);
-    }
-    private PlusAiServer(ServerSocket listener,int port,Configuration configuration,PlusAiEngine engine)throws IOException{
+    PlusAiServer(int port,Configuration configuration,PlusAiEngine engine)throws IOException{
         this.configuration=configuration;this.engine=engine;
         clients=new ThreadPoolExecutor(0,4,1,TimeUnit.SECONDS,new SynchronousQueue<>(),r->{Thread t=new Thread(r,"vox-local-ai-http");t.setDaemon(true);return t;});
-        this.listener=listener;
+        listener=new ServerSocket();
         // Allow a stopped adapter to restart while its last client connection is in TIME_WAIT.
         try{listener.setReuseAddress(true);listener.bind(new InetSocketAddress(InetAddress.getByName("127.0.0.1"),port),8);}
         catch(IOException failure){listener.close();clients.shutdown();throw failure;}
+        acceptThread=new Thread(this::acceptLoop,"vox-local-ai-listen");
+        acceptThread.setDaemon(true);
     }
-    void start(){Thread accept=new Thread(()->{
+    void start(){acceptThread.start();}
+    private void acceptLoop(){
         while(!closed){try{
-            Socket socket=listener.accept();socket.setSoTimeout(5000);sockets.add(socket);
+            Socket socket=listener.accept();
+            if(closed){socket.close();return;}
+            sockets.add(socket);
+            socket.setSoTimeout(5000);
             try{clients.execute(()->serve(socket));}catch(RejectedExecutionException full){sockets.remove(socket);socket.close();}
         }catch(IOException stopped){if(!closed)close();}}
-    },"vox-local-ai-listen");accept.setDaemon(true);accept.start();}
+    }
     int port(){return listener.getLocalPort();}
     private void serve(Socket socket){
         try(Socket managed=socket){
-            if(managed instanceof SSLSocket tls)tls.startHandshake();
             InputStream input=managed.getInputStream();OutputStream output=managed.getOutputStream();
             try{
                 String first=line(input,4096);String[] request=first.split(" ",-1);
@@ -106,5 +103,15 @@ final class PlusAiServer implements AutoCloseable {
         String header="HTTP/1.1 "+status+" "+(status==200?"OK":"Error")+"\r\nContent-Type: "+(sse?"text/event-stream":"application/json")+"; charset=utf-8\r\nContent-Length: "+bytes.length+"\r\nConnection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n\r\n";
         output.write(header.getBytes(StandardCharsets.US_ASCII));output.write(bytes);output.flush();
     }
-    @Override public void close(){closed=true;try{listener.close();}catch(IOException ignored){}for(Socket socket:sockets)try{socket.close();}catch(IOException ignored){}clients.shutdown();engine.close();}
+    @Override public void close(){
+        closed=true;
+        try{listener.close();}catch(IOException ignored){}
+        clients.shutdown();
+        for(Socket socket:sockets)try{socket.close();}catch(IOException ignored){}
+        // Android can keep the port bound until the blocked accept() unwinds.
+        if(Thread.currentThread()!=acceptThread){
+            try{acceptThread.join(250);}catch(InterruptedException e){Thread.currentThread().interrupt();}
+        }
+        engine.close();
+    }
 }

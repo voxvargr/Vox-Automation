@@ -26,8 +26,8 @@ android {
         applicationId = "dev.voxvargr.automation"
         minSdk = 31
         targetSdk = 36
-        versionCode = 41
-        versionName = "0.10.0-alpha3"
+        versionCode = 42
+        versionName = "0.10.0-alpha4"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -59,8 +59,6 @@ android {
 }
 
 dependencies {
-    // FOSS X.509 creation for the per-install loopback HTTPS identity, not a shared signing key.
-    implementation("org.bouncycastle:bcpkix-jdk18on:1.80")
     implementation("com.github.topjohnwu.libsu:service:6.0.0")
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")

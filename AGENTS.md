@@ -7,19 +7,18 @@ The handoff is the project migration record, not evidence that a new APK was bui
 ## Current baseline
 
 - **+plus AI** replaced Call transcripts in 0.10.0-alpha2. Read
-  `docs/plus-ai-adapter.md` and `docs/verification-plus-ai-2026-12-30.md`.
-  Preserve authenticated loopback-only HTTP or HTTPS, original +PLUS AI signer checks,
-  bounded single-job generation, 30-second empty-queue lease release, and explicit
-  public-CA export and optional root installation. New setups use HTTP for
-  Budgie 2.5.0-beta.1+. Keep configured HTTPS on upgrade and never downgrade
-  on TLS failure. Never invoke the provider's global cancel API.
-  Unknown provider outcomes retain ownership; restarting cannot overlap an old
-  Vox operation. Stock Budgie transport has emulator evidence; real-model and
-  physical root-manager installation remain phone acceptance gates.
+  `docs/plus-ai-adapter.md` and `docs/verification-plus-ai-alpha4.md`.
+  The adapter uses authenticated HTTP only on 127.0.0.1:8768. Keep the alpha4
+  cleanup limited to retired adapter records. Do not reset other Vox settings,
+  the shared vault, installed models, Android trust or root modules. Preserve
+  original +PLUS AI signer checks, bounded single-job generation and 30-second
+  empty-queue lease release. Never invoke the provider's global cancel API.
+  Unknown provider outcomes retain ownership. Restarting cannot overlap an old
+  Vox operation. Real-model and physical phone testing remain separate.
   Old transcript jobs/components are retired without deleting saved data. The
   Windows transcript worker remains disabled; preserve separate desktop AI Chat,
   ordinary file transfers and notification forwarding.
-- Android Java app source/build: `dev.voxvargr.automation`, version 0.10.0-alpha3/code 41.
+- Android Java app source/build: `dev.voxvargr.automation`, version 0.10.0-alpha4/code 42.
   Source version is not evidence that either phone has been updated.
 - Flash-a-holic is the bottom main-screen section, a functional backup/recovery
   preview with explicit incomplete coverage. Read `docs/flash-a-holic.md`,
