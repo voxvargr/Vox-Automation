@@ -82,6 +82,8 @@
             android:name=".MapPickerActivity"
             android:exported="false" />
         <activity android:name=".FlashActivity" android:exported="false" android:label="Flash-a-holic" />
+        <activity android:name=".PhonePlusActivity" android:exported="false" android:label="Phone+ recovery" />
+        <service android:name=".PhonePlusJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <service android:name=".FlashService" android:exported="false" android:foregroundServiceType="dataSync" />
         <service android:name=".FlashScheduleJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <provider android:name=".FlashBackupProvider" android:authorities="${applicationId}.flashbackup"

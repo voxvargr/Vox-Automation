@@ -169,6 +169,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        PhonePlusMonitor.resume(this);
         TailscaleUpdateChecker.maybeCheck(this);
         TranscriptRetirement.apply(this);
         ForwardRuntime.get(this).reconcile();

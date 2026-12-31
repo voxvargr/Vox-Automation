@@ -4,9 +4,10 @@ The maintained source is the `main` branch of `voxvargr/Vox-Automation`.
 Version tags identify the source used for each published APK. Use the same APK
 on both phones; each phone keeps its own preferences and permissions.
 
-Current build **0.10.0-alpha4 / code 42** produces the debug APK
-`VoxAutomation-0.10.0-alpha4-debug.apk` with the existing machine signing
-identity. See [adapter reset verification](verification-plus-ai-alpha4.md).
+Current build **0.10.0-alpha6 / code 44** produces the debug APK
+`VoxAutomation-0.10.0-alpha6-debug.apk` with the existing machine signing
+identity. See [Phone+ recovery](phoneplus-recovery.md) and
+[adapter reset verification](verification-plus-ai-alpha4.md).
 The adapter uses HTTP only and no longer includes the certificate library.
 
 ## Requirements

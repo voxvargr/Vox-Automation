@@ -51,7 +51,10 @@ final class FlashModules {
             try (InputStream in = zip.getInputStream(prop)) {
                 FlashArchive.copy(in, bytes, 65536, null);
             }
-            return properties(bytes.toByteArray());
+            JSONObject metadata = properties(bytes.toByteArray());
+            if (PhonePlusInstaller.known(metadata) && !PhonePlusInstaller.exact(file))
+                throw new IOException("Phone+ 0.2.0 differs from the verified original installer");
+            return metadata;
         }
     }
 

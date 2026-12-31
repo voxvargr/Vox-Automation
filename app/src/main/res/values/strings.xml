@@ -22,4 +22,5 @@
     <string name="taildrop_rack_trial">Test RACK recovery for this batch</string>
     <string name="taildrop_rack_detail">May help when packets arrive out of order. Can slow down on packet loss. Applies to new Vox TCP connections opened during this send.</string>
     <string name="taildrop_stats_detail">Speed measures file reads during upload. TCP retransmissions include other Vox traffic during this send.</string>
+    <string name="phoneplus_locked">Unlock the owner profile to check Phone+.</string>
 </resources>

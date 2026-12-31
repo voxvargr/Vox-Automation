@@ -1,1 +1,1 @@
-0.10.0-alpha5 updates Tailscale to 1.106.7 and adds live transfer speed, route, TCP retransmission counts and an optional RACK test.
+0.10.0-alpha6 adds optional Phone+ boot checks, verified call-permission repair and original installer recovery.

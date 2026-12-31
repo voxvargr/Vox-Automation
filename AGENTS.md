@@ -18,8 +18,12 @@ The handoff is the project migration record, not evidence that a new APK was bui
   Old transcript jobs/components are retired without deleting saved data. The
   Windows transcript worker remains disabled; preserve separate desktop AI Chat,
   ordinary file transfers and notification forwarding.
-- Android Java app source/build: `dev.voxvargr.automation`, version 0.10.0-alpha5/code 43.
+- Android Java app source/build: `dev.voxvargr.automation`, version 0.10.0-alpha6/code 44.
   Source version is not evidence that either phone has been updated.
+- Phone+ recovery and automatic call grants are independent opt-ins. Read
+  `docs/phoneplus-recovery.md` before changing checks or installer handling.
+  Keep owner, role, signer, APK and helper pins, one attempt per boot and manual
+  root-stack decisions. Keep original installers separate from snapshots.
 - Flash-a-holic is the bottom main-screen section, a functional backup/recovery
   preview with explicit incomplete coverage. Read `docs/flash-a-holic.md`,
   `docs/flash-backup-format-v1.md` and `docs/verification-flash-a-holic-2026-12-28.md`

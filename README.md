@@ -1,5 +1,12 @@
 # Vox Automation
 
+## Phone+ recovery (0.10.0-alpha6)
+
+Open **+plus AI → Phone+ health and recovery**. Check now, keep a verified
+copy of the original installer in Flash-a-holic, or enable post-unlock
+monitoring. Automatic permission repair is a separate opt-in for the exact
+0.2.0 systemless installation. See [setup and checks](docs/phoneplus-recovery.md).
+
 ## Taildrop transfer tests (0.10.0-alpha5)
 
 Embedded Tailscale 1.106.7. Outgoing files show speed, route, Vox TCP
@@ -25,7 +32,7 @@ This integration requires Android 14+ and an installed +PLUS AI model.
 Other Vox features retain Android 12 support. See the [setup and old trust
 removal guide](docs/plus-ai-adapter.md) and [upgrade verification](docs/verification-plus-ai-alpha4.md).
 Old transcript jobs remain disabled. Desktop AI Chat stays separate.
-The current APK is `VoxAutomation-0.10.0-alpha4-debug.apk`.
+The alpha4 APK was `VoxAutomation-0.10.0-alpha4-debug.apk`.
 
 ## Flash-a-holic preview (0.10.0-alpha1)
 

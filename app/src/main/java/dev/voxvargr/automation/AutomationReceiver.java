@@ -25,6 +25,7 @@ public final class AutomationReceiver extends BroadcastReceiver {
         Context appContext = context.getApplicationContext();
         EXECUTOR.execute(() -> {
             try {
+                if (intent != null) PhonePlusMonitor.event(appContext, intent.getAction());
                 new AutomationEngine().handleBroadcast(appContext, intent);
                 String action = intent == null ? "" : intent.getAction();
                 if (Intent.ACTION_BOOT_COMPLETED.equals(action)

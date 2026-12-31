@@ -21,6 +21,7 @@ final class PlusAiPanel implements AutoCloseable {
     private final ThreadPoolExecutor worker=new ThreadPoolExecutor(0,1,1,TimeUnit.SECONDS,new ArrayBlockingQueue<>(4),r->{Thread t=new Thread(r,"vox-local-ai-setup");t.setDaemon(true);return t;});
     PlusAiPanel(Activity activity){
         this.activity=activity;settings=new PlusAiSettings(activity);root=new LinearLayout(activity);root.setOrientation(LinearLayout.VERTICAL);
+        button("Phone+ health and recovery",()->activity.startActivity(new Intent(activity,PhonePlusActivity.class)));
         text("Use +PLUS AI with Budgie 2.5.0-beta.1 or later on this phone. Requires Android 14+ and the original +PLUS AI app. Choose a model and create a new client API key before connecting.");
         state=text("");configuration=text("");
         button("Allow Vox to use +PLUS AI",()->{

@@ -352,6 +352,8 @@ public final class FlashActivity extends Activity {
                                             + " shared storage need a Files & Storage selection.",
                                         14);
                             if (category.equals("Root Modules")) {
+                                button(panel, "Phone+ health and original installer",
+                                        () -> startActivity(new Intent(this, PhonePlusActivity.class)));
                                 text(
                                         panel,
                                         "Installed module files are recovery snapshots, not"

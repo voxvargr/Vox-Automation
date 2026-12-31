@@ -1,5 +1,10 @@
 VOX AUTOMATION - CODEX PROJECT HANDOFF
-CURRENT UPDATE - 2026-12-30, 0.10.0-alpha5 / code 43:
+CURRENT UPDATE - 2026-12-31, 0.10.0-alpha6 / code 44:
+Phone+ health and recovery under +plus AI and Flash-a-holic. Monitoring and
+automatic call grants start off. Read docs/phoneplus-recovery.md. Keep the
+0.2.0 installer separate from snapshots. Physical acceptance remains open.
+
+PREVIOUS UPDATE - 2026-12-30, 0.10.0-alpha5 / code 43:
 Embedded Tailscale 1.106.7. Read docs/taildrop.md and
 docs/verification-taildrop-alpha5.md before changing transfer diagnostics or
 the optional RACK test. Preserve independent receive controls and enrollment.
